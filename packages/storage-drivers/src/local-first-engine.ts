@@ -14,7 +14,7 @@ import {
   type SpaceStorageConfigV1,
   type UserByosStorageSettingsV1,
 } from '@research/shared-types';
-import type { PolkadotProductAdapter } from '@research/sdk-adapter';
+import { computeManifestStateDigest, type PolkadotProductAdapter } from '@research/sdk-adapter';
 import { encryptForCircle, type CircleRecipientInput } from './circle-crypto.js';
 import type { ExternalContentStorageDriver } from './whitelisted-drivers.js';
 import type { BlobSource } from './resumable-upload.js';
@@ -125,11 +125,8 @@ export class LocalFirstSyncEngine {
   }
 
   async uploadAttachment(
-    name: string,
-    mimeType: string,
-    source: BlobSource,
-    onProgress?: (percent: number, label: string) => void,
-    signal?: AbortSignal
+    name: string, mimeType: string, source: BlobSource,
+    onProgress?: (percent: number, label: string) => void, signal?: AbortSignal
   ): Promise<Result<AttachmentRefV1, AppError>> {
     const res = await this.driver.putBlob(name, mimeType, source, onProgress, signal ? { signal } : undefined);
     if (!res.ok) return res;
@@ -200,10 +197,7 @@ export class LocalFirstSyncEngine {
       const deletedEntry = manifestRes.value.items.find((i) => i.id === itemId);
       const remaining = manifestRes.value.items.filter((i) => i.id !== itemId);
       const plan = await planDeletedItemRemoteCleanup(this.driver, this.repo, deletedEntry, remaining);
-      const snap = await this.signAndUploadManifest(
-        { ...manifestRes.value, items: remaining, updatedAt: Date.now() },
-        ''
-      );
+      const snap = await this.signAndUploadManifest({ ...manifestRes.value, items: remaining, updatedAt: Date.now() }, '');
       if (!snap.ok) return snap;
       await this.repo.removeArticle(itemId);
       await this.repo.removeBookNote(itemId);
@@ -278,13 +272,20 @@ export class LocalFirstSyncEngine {
     return this.runSerialized(() => this.appendEntryAndUploadManifestUnsafe(entry));
   }
 
-  /** Atomic manifest commit (EC-04): upload remote FIRST, persist local KV ONLY after remote succeeds. */
+  /** Atomic manifest commit (EC-04 + V2.0 ADR-008): assign monotonic manifestSeq & stateDigest, upload remote FIRST, persist local KV ONLY on success. */
   public async signAndUploadManifest(
     unsignedManifest: Omit<SpaceManifestV1, 'signature'>, contentUri: string
   ): Promise<Result<PublishSnapshotResult, AppError>> {
-    const sigRes = await this.adapter.signMessage(JSON.stringify(unsignedManifest));
+    const prevRes = await this.repo.getManifest();
+    const prevSeq = prevRes.ok && prevRes.value?.manifestSeq ? prevRes.value.manifestSeq : 0;
+    const enriched: Omit<SpaceManifestV1, 'signature'> = {
+      ...unsignedManifest,
+      manifestSeq: Math.max(prevSeq + 1, unsignedManifest.manifestSeq ?? 1),
+      stateDigest: computeManifestStateDigest(unsignedManifest.items),
+    };
+    const sigRes = await this.adapter.signMessage(JSON.stringify(enriched));
     if (!sigRes.ok) return sigRes;
-    const signed: SpaceManifestV1 = { ...unsignedManifest, signature: sigRes.value };
+    const signed: SpaceManifestV1 = { ...enriched, signature: sigRes.value };
     const validRes = validateSpaceManifestV1(signed);
     if (!validRes.ok) return validRes;
     const uploadManifest = await this.driver.putJson(`${signed.dotName}/space-manifest.json`, signed);

@@ -29,6 +29,24 @@ export {
 } from './byos-migration.js';
 
 export {
+  assertMigrationPlanReady,
+  planSpaceStorageMigration,
+  type MigrationBlockerV1,
+  type MigrationPlanV1,
+  type PlanMigrationInput,
+} from './migration-planner.js';
+
+export {
+  checkManifestFreshness,
+  detectRemoteManifestConflict,
+  mergeConflictingManifests,
+  recordKnownManifestSeq,
+  type KnownManifestSeqRecord,
+  type ManifestFreshnessStatus,
+  type RemoteConflictCheckResult,
+} from './manifest-conflict.js';
+
+export {
   LocalFirstSyncEngine,
   type EditorDraftV1,
   type InitLocalSpaceInput,

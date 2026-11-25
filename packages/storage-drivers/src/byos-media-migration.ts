@@ -127,12 +127,15 @@ export async function migrateDocumentMediaAssets(params: {
   readonly newDriver: ExternalContentStorageDriver;
   readonly migratedUrlMap: Map<string, string>;
   readonly warnings: string[];
+  readonly skipMediaUris?: ReadonlySet<string>;
 }): Promise<{ readonly rewrittenDoc: unknown; readonly uploadedCount: number; readonly uploadedBytes: number }> {
   if (!params.newDriver.isByosLive || typeof globalThis.fetch !== 'function') {
     return { rewrittenDoc: params.doc, uploadedCount: 0, uploadedBytes: 0 };
   }
-  const mediaUris = collectAllMediaUrisFromDoc(params.doc).filter((u) =>
-    isMigratableMediaUri(u, params.newDriver.gatewayPrefix, params.newDriver.driverType)
+  const mediaUris = collectAllMediaUrisFromDoc(params.doc).filter(
+    (u) =>
+      !params.skipMediaUris?.has(u) &&
+      isMigratableMediaUri(u, params.newDriver.gatewayPrefix, params.newDriver.driverType)
   );
   if (mediaUris.length === 0) {
     return { rewrittenDoc: params.doc, uploadedCount: 0, uploadedBytes: 0 };

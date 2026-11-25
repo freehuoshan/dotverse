@@ -31,6 +31,10 @@ export interface MigrateSpaceStorageInput {
   readonly persistAndSignManifest: (
     unsigned: Omit<SpaceManifestV1, 'signature'>
   ) => Promise<Result<{ readonly manifest: SpaceManifestV1; readonly manifestUri: string }, AppError>>;
+  /** Optional media URIs explicitly skipped by user (e.g. >15MB videos kept on old R2 when migrating to GDrive). */
+  readonly skipMediaUris?: ReadonlySet<string>;
+  /** Optional flag to skip unreachable source items instead of aborting the whole migration (VF-08). */
+  readonly skipUnreachableItems?: boolean;
   readonly onProgress?: (step: string) => void;
 }
 
@@ -93,6 +97,10 @@ export async function migrateSpaceStorage(
         if (localFallback !== null) {
           payload = localFallback;
           warnings.push(`旧存储离线，已使用本机缓存迁移「${item.title}」`);
+        } else if (input.skipUnreachableItems) {
+          warnings.push(`已按用户选择跳过不可达条目「${item.title}」，保留原链接`);
+          migratedItems.push(item);
+          continue;
         } else {
           return appErr(
             'STORAGE_FETCH_FAILED',
@@ -110,8 +118,10 @@ export async function migrateSpaceStorage(
     );
     const hasLegacyMedia =
       item.visibility === 'public' &&
-      collectAllMediaUrisFromDoc(payload).some((u) =>
-        isMigratableMediaUri(u, newDriver.gatewayPrefix, newDriver.driverType)
+      collectAllMediaUrisFromDoc(payload).some(
+        (u) =>
+          !input.skipMediaUris?.has(u) &&
+          isMigratableMediaUri(u, newDriver.gatewayPrefix, newDriver.driverType)
       );
 
     if (alreadyOnTarget && !hasLegacyMedia) {
@@ -127,6 +137,7 @@ export async function migrateSpaceStorage(
         newDriver,
         migratedUrlMap,
         warnings,
+        ...(input.skipMediaUris ? { skipMediaUris: input.skipMediaUris } : {}),
       });
       finalPayload = mediaRes.rewrittenDoc;
       migratedMediaCount += mediaRes.uploadedCount;
