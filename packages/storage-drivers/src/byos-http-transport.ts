@@ -1,26 +1,9 @@
 import {
-  appErr,
-  ok,
-  validateExternalGatewayUrl,
-  type AppError,
-  type Result,
-  type StorageDriverType,
+  appErr, ok, validateExternalGatewayUrl, type AppError, type Result, type StorageDriverType,
 } from '@research/shared-types';
-import {
-  deleteUriFromGoogleDrive,
-  uploadBlobToGoogleDrive,
-  uploadJsonToGoogleDrive,
-} from './gdrive-http-transport.js';
-import {
-  R2_MULTIPART_THRESHOLD_BYTES,
-  uploadBlobMultipartToR2,
-  type BlobUploadProgressCallback,
-} from './r2-multipart-upload.js';
-import {
-  deleteObjectFromR2S3,
-  putObjectToR2S3,
-  type R2S3Credentials,
-} from './r2-s3-sigv4.js';
+import { deleteUriFromGoogleDrive, uploadBlobToGoogleDrive, uploadJsonToGoogleDrive } from './gdrive-http-transport.js';
+import { R2_MULTIPART_THRESHOLD_BYTES, uploadBlobMultipartToR2, type BlobUploadProgressCallback } from './r2-multipart-upload.js';
+import { deleteObjectFromR2S3, putObjectToR2S3, type R2S3Credentials } from './r2-s3-sigv4.js';
 import { uploadBlobMultipartToR2S3 } from './r2-s3-multipart.js';
 
 export interface ByosHttpConfig {
@@ -30,6 +13,12 @@ export interface ByosHttpConfig {
   readonly authorizationToken?: string;
   readonly r2AccessKeyId?: string;
   readonly r2SecretAccessKey?: string;
+}
+
+function timeoutSignal(ms: number): { readonly signal: AbortSignal } | Record<string, never> {
+  return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? { signal: AbortSignal.timeout(ms) }
+    : {};
 }
 
 function resolveR2S3Creds(cfg: ByosHttpConfig): R2S3Credentials | null {
@@ -96,9 +85,7 @@ export async function uploadJsonOverByosHttp(
         method: 'POST',
         headers,
         body: JSON.stringify({ pinataContent: payload, pinataMetadata: { name: objectKey } }),
-        ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(25_000) }
-          : {}),
+        ...timeoutSignal(25_000),
       });
       if (!resp.ok) {
         return appErr('STORAGE_UPLOAD_FAILED', `Pinata IPFS 上传失败 (HTTP ${resp.status})`);
@@ -120,9 +107,7 @@ export async function uploadJsonOverByosHttp(
       method,
       headers,
       body: serialized,
-      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-        ? { signal: AbortSignal.timeout(25_000) }
-        : {}),
+      ...timeoutSignal(25_000),
     });
     if (!resp.ok) {
       return appErr('STORAGE_UPLOAD_FAILED', `Gateway HTTP ${method} returned ${resp.status}`);
@@ -165,12 +150,7 @@ export async function uploadBlobOverByosHttp(
       const headers: Record<string, string> = {};
       if (cfg.authorizationToken) headers['Authorization'] = `Bearer ${cfg.authorizationToken}`;
       const resp = await globalThis.fetch(endpoint, {
-        method: 'POST',
-        headers,
-        body: form,
-        ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(45_000) }
-          : {}),
+        method: 'POST', headers, body: form, ...timeoutSignal(45_000),
       });
       if (!resp.ok) {
         return appErr('STORAGE_UPLOAD_FAILED', `Pinata 文件上传失败 (HTTP ${resp.status})`);
@@ -218,12 +198,7 @@ export async function uploadBlobOverByosHttp(
     const headers: Record<string, string> = { 'Content-Type': mimeType || 'application/octet-stream' };
     if (cfg.authorizationToken) headers['Authorization'] = `Bearer ${cfg.authorizationToken}`;
     const resp = await globalThis.fetch(target, {
-      method: 'PUT',
-      headers,
-      body: copy,
-      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-        ? { signal: AbortSignal.timeout(45_000) }
-        : {}),
+      method: 'PUT', headers, body: copy, ...timeoutSignal(45_000),
     });
     if (!resp.ok) {
       return appErr('STORAGE_UPLOAD_FAILED', `自有存储文件上传失败 (HTTP ${resp.status})`);
