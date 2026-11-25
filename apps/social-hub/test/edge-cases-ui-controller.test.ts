@@ -31,6 +31,13 @@ describe('Product-Grade Controller & UI Edge Cases (EC-07, EC-08, EC-09)', () =>
     if (!discRes.ok) return;
     expect(discRes.value.some((c) => c.manifest.dotName === 'broken.dot')).toBe(false);
     expect(hubDiagnostics.getEvents().some((e) => e.action === 'discover.skipInvalidManifest')).toBe(true);
+
+    // EC-11: Negative TTL cache skips repeated fetches of broken/401 manifests on subsequent Discover refreshes
+    const eventsBeforeSecondDiscover = hubDiagnostics.getEvents().filter((e) => e.action === 'discover.skipInvalidManifest').length;
+    const discRes2 = await controller.discoverSpaces({ requirePoP: false });
+    expect(discRes2.ok).toBe(true);
+    const eventsAfterSecondDiscover = hubDiagnostics.getEvents().filter((e) => e.action === 'discover.skipInvalidManifest').length;
+    expect(eventsAfterSecondDiscover).toBe(eventsBeforeSecondDiscover);
   });
 
   it('EC-08: Rapid same-millisecond publishes generate unique IDs without overwriting earlier items', async () => {

@@ -31,8 +31,15 @@ export interface DiscoveryQueryOptions {
   readonly limit?: number;
 }
 
-/** Immutable manifest URI cache so tab switches and tag filters are instant. */
+/** Immutable manifest URI cache + negative TTL cache (EC-11) so tab switches & tag filters skip dead gateways. */
 const manifestCache = new Map<string, SpaceManifestV1>();
+const failedManifestCache = new Map<string, number>();
+const FAILED_MANIFEST_TTL_MS = 120_000;
+
+export function clearDiscoveryManifestCaches(): void {
+  manifestCache.clear();
+  failedManifestCache.clear();
+}
 
 function deduplicateLatestSpaces(
   records: readonly SpaceRecordV1[]
@@ -54,10 +61,18 @@ async function fetchManifestCached(
 ): Promise<SpaceManifestV1 | null> {
   const cached = manifestCache.get(uri);
   if (cached) return cached;
+  const failedAt = failedManifestCache.get(uri);
+  if (failedAt !== undefined && Date.now() - failedAt < FAILED_MANIFEST_TTL_MS) {
+    return null;
+  }
   const res = await driver.getJson<unknown>(uri);
-  if (!res.ok) return null;
+  if (!res.ok) {
+    failedManifestCache.set(uri, Date.now());
+    return null;
+  }
   const valid = validateSpaceManifestV1(res.value);
   if (!valid.ok) {
+    failedManifestCache.set(uri, Date.now());
     hubDiagnostics.record({
       level: 'warn',
       action: 'discover.skipInvalidManifest',
@@ -68,6 +83,7 @@ async function fetchManifestCached(
     });
     return null;
   }
+  failedManifestCache.delete(uri);
   manifestCache.set(uri, valid.value);
   return valid.value;
 }

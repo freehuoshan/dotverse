@@ -218,6 +218,7 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
 
     const isPlaceholderTrialUri =
       cleanUri.startsWith('https://pub-demo.r2.dev/') ||
+      cleanUri.startsWith('https://pub-my-space.r2.dev/') ||
       cleanUri.startsWith('https://gateway.pinata.cloud/ipfs/bafybeipinm1demo') ||
       (cleanUri.startsWith('https://arweave.net/') && cleanUri.slice('https://arweave.net/'.length).includes('/'));
 

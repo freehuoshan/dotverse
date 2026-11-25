@@ -12,7 +12,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "verify:local": "npm run build && npm run typecheck && npm run test"
+    "verify:local": "npm run build && npm run typecheck && npm run test",
+    "qa:patrol": "node scripts/desktop-qa-patrol.mjs"
   },
   "dependencies": {
     "@parity/product-sdk": "latest"
