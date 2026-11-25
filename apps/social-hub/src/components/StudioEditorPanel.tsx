@@ -65,10 +65,7 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
       if (!active) return;
       const d = draftRes.ok ? draftRes.value : null;
       const isLegacyOrPublished = Boolean(
-        d && (
-          d.title === '为什么 AI 时代的真实社交会退回真人验证的小圈子' ||
-          activeManifest?.items.some((item) => item.title === d.title)
-        )
+        d && (d.title === '为什么 AI 时代的真实社交会退回真人验证的小圈子' || activeManifest?.items.some((item) => item.title === d.title))
       );
       if (!d || isLegacyOrPublished || (!d.title?.trim() && !d.body?.trim())) {
         if (d) void controller.syncEngine.clearEditorDraft('article');
@@ -78,7 +75,7 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
       setArtTitle(d.title ?? ''); setArtSummary(d.summary ?? ''); setArtTags(d.tags ?? ''); setArtBody(d.body ?? ''); setDraftSavedAt(d.updatedAt);
     });
     return () => { active = false; };
-  }, [controller, editingEntry]);
+  }, [controller, editingEntry, activeManifest?.ownerAddress]);
 
   useEffect(() => {
     void controller.adapter.chain.listCircles().then((cRes) => {
@@ -95,8 +92,7 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
   }, [controller, visibility, selectedCircleId]);
 
   useEffect(() => {
-    if (editingEntry || !dirtyDraftRef.current) return undefined;
-    if (!artTitle.trim() && !artBody.trim()) return undefined;
+    if (editingEntry || !dirtyDraftRef.current || (!artTitle.trim() && !artBody.trim())) return undefined;
     const timer = setTimeout(() => {
       const now = Date.now();
       void controller.syncEngine.saveEditorDraft('article', { title: artTitle, summary: artSummary, tags: artTags, body: artBody, updatedAt: now });
@@ -109,30 +105,30 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setIsBusy(true); setErrorMsg(null); setStatusMsg(t('studio.uploadingMedia', { name: file.name }));
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const res = await controller.uploadMediaAttachment(file.name, file.type || 'application/octet-stream', bytes);
-    setIsBusy(false); e.target.value = '';
-    if (!res.ok) { setStatusMsg(null); setErrorMsg(formatError(res.error)); return; }
-    if (!editingEntry) dirtyDraftRef.current = true;
-    setAttachments((prev) => [...prev, res.value]);
-    const snippet = res.value.mimeType.startsWith('image/') ? `\n\n![${res.value.name}](${res.value.uri})\n` : `\n\n[📎 ${res.value.name}](${res.value.uri})\n`;
-    setArtBody((prev) => `${prev}${snippet}`);
-    setStatusMsg(t('studio.uploadedMedia', { uri: res.value.uri }));
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const res = await controller.uploadMediaAttachment(file.name, file.type || 'application/octet-stream', bytes);
+      if (!res.ok) { setStatusMsg(null); setErrorMsg(formatError(res.error)); return; }
+      if (!editingEntry) dirtyDraftRef.current = true;
+      setAttachments((prev) => [...prev, res.value]);
+      const snippet = res.value.mimeType.startsWith('image/') ? `\n\n![${res.value.name}](${res.value.uri})\n` : `\n\n[📎 ${res.value.name}](${res.value.uri})\n`;
+      setArtBody((prev) => `${prev}${snippet}`);
+      setStatusMsg(t('studio.uploadedMedia', { uri: res.value.uri }));
+    } catch (cause) { setStatusMsg(null); setErrorMsg(cause instanceof Error ? cause.message : String(cause)); } finally { e.target.value = ''; setIsBusy(false); }
   };
 
   const handleBatchMarkdownFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
-    setIsBusy(true); setErrorMsg(null);
-    setStatusMsg(t('studio.importingMd', { count: files.length }));
-    const notes: MarkdownNoteImportInput[] = [];
-    for (let i = 0; i < files.length; i += 1) { if (files[i]) notes.push({ fileName: files[i]!.name, rawMarkdown: await files[i]!.text() }); }
-    e.target.value = '';
-    const res = await controller.batchImportMarkdownNotes(notes, visibility, selectedCircleId);
-    setIsBusy(false);
-    if (!res.ok) { setStatusMsg(null); setErrorMsg(t('studio.errImportMd', { code: res.error.code, message: formatError(res.error) })); return; }
-    onSpaceUpdated(res.value.snapshot.manifest);
-    setStatusMsg(t('studio.importedMd', { count: res.value.importedCount, uri: res.value.snapshot.manifestUri }));
+    setIsBusy(true); setErrorMsg(null); setStatusMsg(t('studio.importingMd', { count: files.length }));
+    try {
+      const notes: MarkdownNoteImportInput[] = [];
+      for (let i = 0; i < files.length; i += 1) { if (files[i]) notes.push({ fileName: files[i]!.name, rawMarkdown: await files[i]!.text() }); }
+      const res = await controller.batchImportMarkdownNotes(notes, visibility, selectedCircleId);
+      if (!res.ok) { setStatusMsg(null); setErrorMsg(t('studio.errImportMd', { code: res.error.code, message: formatError(res.error) })); return; }
+      onSpaceUpdated(res.value.snapshot.manifest);
+      setStatusMsg(t('studio.importedMd', { count: res.value.importedCount, uri: res.value.snapshot.manifestUri }));
+    } catch (cause) { setStatusMsg(null); setErrorMsg(cause instanceof Error ? cause.message : String(cause)); } finally { e.target.value = ''; setIsBusy(false); }
   };
 
   const handleStartNewArticle = async () => {

@@ -195,7 +195,11 @@ export const StandaloneSpaceView: React.FC<StandaloneSpaceViewProps> = ({
                       <article key={item.id} className="standalone-item">
                         <div className="item-meta-line">
                           <span>{itemBadge(item, t)}</span>
-                          {item.visibility === 'circle' && <span className="badge-lock">{t('visibility.circleOnly')}</span>}
+                          {(item.visibility === 'circle' || item.visibility === 'private') && (
+                            <span className="badge-lock">
+                              {item.visibility === 'private' ? t('visibility.labelPrivate') : t('visibility.circleOnly')}
+                            </span>
+                          )}
                         </div>
                         <h3>{item.title}</h3>
                         {item.summary && item.summary !== item.title && <p>{item.summary}</p>}
@@ -214,7 +218,7 @@ export const StandaloneSpaceView: React.FC<StandaloneSpaceViewProps> = ({
                           disabled={readingBusy}
                           onClick={() => void handleOpenItem(item)}
                         >
-                          {item.visibility === 'circle'
+                          {item.visibility === 'circle' || item.visibility === 'private'
                             ? t('action.verifyEnvelope')
                             : item.type === 'video'
                               ? t('action.playVideo')

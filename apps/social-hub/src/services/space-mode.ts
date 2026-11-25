@@ -146,7 +146,7 @@ export async function verifyAndReadSpaceContent(
   entry: ContentIndexEntryV1
 ): Promise<Result<ReadOnlySpaceDocument, AppError>> {
   const reader = createReadOnlyDriver(adapter);
-  const rawRes = await reader.getJson<ReadOnlySpaceDocument>(entry.contentUri);
+  const rawRes = await reader.getJson<ReadOnlySpaceDocument>(entry.contentUri, entry.contentHash);
   if (!rawRes.ok) return rawRes;
 
   const actualHash = computeContentSha256(JSON.stringify(rawRes.value));

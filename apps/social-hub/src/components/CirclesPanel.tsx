@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import type {
-  CircleChatStatementV1,
-  CircleRecordV1,
-  PresenceStateV1,
+import {
+  STATEMENT_MAX_BYTES,
+  getUtf8ByteLength,
+  type CircleChatStatementV1,
+  type CircleRecordV1,
+  type PresenceStateV1,
 } from '@research/shared-types';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
@@ -10,6 +12,12 @@ import { getAvatarGradient, getMonogram } from './avatar-utils.js';
 
 interface CirclesPanelProps {
   readonly controller: SocialHubController;
+}
+
+type CircleChatItem = { msg: CircleChatStatementV1; signer: string; isSeed?: boolean };
+
+function createSeedMessages(): readonly CircleChatItem[] {
+  return [{ msg: { v: 1, id: 'seed_1', text: '', ts: Date.now() - 600_000 }, signer: 'linus.dotversehub30.dot', isSeed: true }];
 }
 
 export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
@@ -22,29 +30,15 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
   const [requirePoP, setRequirePoP] = useState(true);
   const [chatInput, setChatInput] = useState('');
   const [readingNowStatus, setReadingNowStatus] = useState('Thinking, Fast and Slow');
-  const [presenceList, setPresenceList] = useState<
-    readonly { key: string; state: PresenceStateV1; signer: string }[]
-  >([
+  const [presenceList, setPresenceList] = useState<readonly { key: string; state: PresenceStateV1; signer: string }[]>([
     {
       key: 'presence/linus',
       state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() },
       signer: 'linus.dotversehub30.dot',
     },
   ]);
-  const [messages, setMessages] = useState<
-    readonly { msg: CircleChatStatementV1; signer: string; isSeed?: boolean }[]
-  >([
-    {
-      msg: {
-        v: 1,
-        id: 'seed_1',
-        text: '',
-        ts: Date.now() - 600_000,
-      },
-      signer: 'linus.dotversehub30.dot',
-      isSeed: true,
-    },
-  ]);
+  const [messages, setMessages] = useState<readonly CircleChatItem[]>(createSeedMessages);
+  const [isBusy, setIsBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -69,20 +63,18 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
     const pSub = controller.adapter.statementStore.onChannelChange<PresenceStateV1>(
       'global-presence',
       (channelKey, val, signer) => {
-        setPresenceList((prev) => {
-          const filtered = prev.filter((p) => p.key !== channelKey);
-          return [{ key: channelKey, state: val, signer }, ...filtered];
-        });
+        setPresenceList((prev) => [{ key: channelKey, state: val, signer }, ...prev.filter((p) => p.key !== channelKey)]);
       }
     );
     return () => pSub.unsubscribe();
   }, [controller]);
 
   useEffect(() => {
+    setMessages(createSeedMessages());
     const sub = controller.adapter.statementStore.subscribe<CircleChatStatementV1>(
       `circle:${selectedCircleId}`,
       (payload, signer) => {
-        setMessages((prev) => [...prev, { msg: payload, signer }]);
+        setMessages((prev) => (prev.some((m) => m.msg.id === payload.id) ? prev : [...prev, { msg: payload, signer }]));
       }
     );
     return () => sub.unsubscribe();
@@ -90,67 +82,77 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
 
   const handleCreateCircle = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg(null);
-    const res = await controller.adapter.chain.createCircle({
-      name: newCircleName,
-      topicTag: newCircleTag,
-      requirePoP,
-      maxMembers: 50,
-    });
-    if (!res.ok) {
-      setErrorMsg(t('circles.errCreate', { code: res.error.code, message: formatError(res.error) }));
-      return;
+    if (isBusy) return;
+    setIsBusy(true); setErrorMsg(null);
+    try {
+      const res = await controller.adapter.chain.createCircle({
+        name: newCircleName, topicTag: newCircleTag, requirePoP, maxMembers: 50,
+      });
+      if (!res.ok) {
+        setErrorMsg(t('circles.errCreate', { code: res.error.code, message: formatError(res.error) }));
+        return;
+      }
+      await loadCircles();
+      setSelectedCircleId(res.value.circleId);
+      setShowCreateForm(false);
+      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'owner', joinedAt: Date.now() });
+      setStatusMsg(t('circles.created', { name: res.value.name }));
+    } finally {
+      setIsBusy(false);
     }
-    await loadCircles();
-    setSelectedCircleId(res.value.circleId);
-    setShowCreateForm(false);
-    void controller.syncCircleMembership({
-      circleId: res.value.circleId,
-      name: res.value.name,
-      role: 'owner',
-      joinedAt: Date.now(),
-    });
-    setStatusMsg(t('circles.created', { name: res.value.name }));
   };
 
   const handleJoinCircle = async (circleId: string) => {
-    setErrorMsg(null);
-    const res = await controller.adapter.chain.joinCircle(circleId);
-    if (!res.ok) {
-      setErrorMsg(t('circles.errJoin', { code: res.error.code, message: formatError(res.error) }));
-      return;
+    if (isBusy) return;
+    setIsBusy(true); setErrorMsg(null);
+    try {
+      const res = await controller.adapter.chain.joinCircle(circleId);
+      if (!res.ok) {
+        setErrorMsg(t('circles.errJoin', { code: res.error.code, message: formatError(res.error) }));
+        return;
+      }
+      await loadCircles();
+      setSelectedCircleId(circleId);
+      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'member', joinedAt: Date.now() });
+      setStatusMsg(t('circles.joined', { name: res.value.name }));
+    } finally {
+      setIsBusy(false);
     }
-    await loadCircles();
-    setSelectedCircleId(circleId);
-    void controller.syncCircleMembership({
-      circleId: res.value.circleId,
-      name: res.value.name,
-      role: 'member',
-      joinedAt: Date.now(),
-    });
-    setStatusMsg(t('circles.joined', { name: res.value.name }));
   };
 
   const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!chatInput.trim()) return;
-    setErrorMsg(null);
-    const res = await controller.sendCircleMessage(selectedCircleId, chatInput);
-    if (!res.ok) {
-      setErrorMsg(t('circles.errSend', { code: res.error.code, message: formatError(res.error) }));
-      return;
+    if (isBusy || !chatInput.trim() || payloadBytes > STATEMENT_MAX_BYTES) return;
+    setIsBusy(true); setErrorMsg(null);
+    try {
+      const res = await controller.sendCircleMessage(selectedCircleId, chatInput);
+      if (!res.ok) {
+        setErrorMsg(t('circles.errSend', { code: res.error.code, message: formatError(res.error) }));
+        return;
+      }
+      setChatInput('');
+    } finally {
+      setIsBusy(false);
     }
-    setChatInput('');
   };
 
   const handleBroadcastPresence = async () => {
-    const res = await controller.publishReadingPresence(readingNowStatus);
-    if (res.ok) setStatusMsg(t('circles.presenceUpdated', { book: readingNowStatus }));
-    else setErrorMsg(formatError(res.error));
+    if (isBusy) return;
+    setIsBusy(true);
+    try {
+      const res = await controller.publishReadingPresence(readingNowStatus);
+      if (res.ok) setStatusMsg(t('circles.presenceUpdated', { book: readingNowStatus }));
+      else setErrorMsg(formatError(res.error));
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   const activeCircle = circles.find((c) => c.circleId === selectedCircleId);
-  const inputBytes = new TextEncoder().encode(chatInput).byteLength;
+  const trimmedChat = chatInput.trim();
+  const payloadBytes = trimmedChat
+    ? getUtf8ByteLength({ v: 1, id: 'm_0000000000000_0', text: trimmedChat, ts: Date.now() })
+    : 0;
 
   return (
     <section className="view-section">
@@ -162,7 +164,7 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
             onChange={(e) => setReadingNowStatus(e.target.value)}
             placeholder={t('circles.presencePlaceholder')}
           />
-          <button type="button" className="btn-ghost-sm" onClick={() => void handleBroadcastPresence()}>
+          <button type="button" className="btn-ghost-sm" disabled={isBusy} onClick={() => void handleBroadcastPresence()}>
             {t('circles.updatePresence')}
           </button>
         </div>
@@ -196,7 +198,7 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
                 <input type="checkbox" checked={requirePoP} onChange={(e) => setRequirePoP(e.target.checked)} />
                 <span>{t('circles.requirePopLabel')}</span>
               </label>
-              <button type="submit" className="btn-primary-sm full">{t('circles.createSubmit')}</button>
+              <button type="submit" className="btn-primary-sm full" disabled={isBusy}>{t('circles.createSubmit')}</button>
             </form>
           )}
 
@@ -223,6 +225,7 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
                 <button
                   type="button"
                   className="btn-ghost-xs"
+                  disabled={isBusy}
                   onClick={(e) => {
                     e.stopPropagation();
                     void handleJoinCircle(c.circleId);
@@ -282,8 +285,10 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
 
           <form onSubmit={(e) => void handleSendChat(e)} className="chat-input-row">
             <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder={t('circles.chatPlaceholder')} />
-            <span className={inputBytes > 420 ? 'byte-count warn' : 'byte-count'}>{inputBytes}B/512B</span>
-            <button type="submit" className="btn-primary-sm">{t('circles.sendBtn')}</button>
+            <span className={payloadBytes > 420 ? 'byte-count warn' : 'byte-count'}>{payloadBytes}B/{STATEMENT_MAX_BYTES}B</span>
+            <button type="submit" className="btn-primary-sm" disabled={isBusy || !trimmedChat || payloadBytes > STATEMENT_MAX_BYTES}>
+              {t('circles.sendBtn')}
+            </button>
           </form>
         </div>
       </div>

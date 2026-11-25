@@ -36,35 +36,36 @@ export const ShortPostForm: React.FC<ShortPostFormProps> = ({
     if (!files || files.length === 0) return;
     setIsBusy(true);
     onStatus(t('post.uploadingFiles', { count: files.length }), null);
-    const uploaded: AttachmentRefV1[] = [];
-    for (let i = 0; i < files.length; i += 1) {
-      const f = files[i];
-      if (!f) continue;
-      if (byosSettings?.driverType === 'gdrive' && f.size > 15 * 1024 * 1024) {
-        setIsBusy(false);
-        e.target.value = '';
-        onStatus(null, t('post.gdriveTooLarge', { name: f.name }));
-        return;
+    try {
+      const uploaded: AttachmentRefV1[] = [];
+      for (let i = 0; i < files.length; i += 1) {
+        const f = files[i];
+        if (!f) continue;
+        if (byosSettings?.driverType === 'gdrive' && f.size > 15 * 1024 * 1024) {
+          onStatus(null, t('post.gdriveTooLarge', { name: f.name }));
+          return;
+        }
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const res = await controller.uploadMediaAttachment(
+          f.name,
+          f.type || 'application/octet-stream',
+          bytes,
+          (_pct, label) => onStatus(formatProgress(label), null)
+        );
+        if (!res.ok) {
+          onStatus(null, formatError(res.error));
+          return;
+        }
+        uploaded.push(res.value);
       }
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      const res = await controller.uploadMediaAttachment(
-        f.name,
-        f.type || 'application/octet-stream',
-        bytes,
-        (_pct, label) => onStatus(formatProgress(label), null)
-      );
-      if (!res.ok) {
-        setIsBusy(false);
-        e.target.value = '';
-        onStatus(null, formatError(res.error));
-        return;
-      }
-      uploaded.push(res.value);
+      setMediaItems((prev) => [...prev, ...uploaded]);
+      onStatus(t('post.uploadedFiles', { count: uploaded.length }), null);
+    } catch (cause) {
+      onStatus(null, cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      e.target.value = '';
+      setIsBusy(false);
     }
-    e.target.value = '';
-    setIsBusy(false);
-    setMediaItems((prev) => [...prev, ...uploaded]);
-    onStatus(t('post.uploadedFiles', { count: uploaded.length }), null);
   };
 
   const handleRemoveMedia = (idx: number) => {
