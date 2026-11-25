@@ -1,27 +1,15 @@
-/**
- * Canonical versioned data schemas (Single Source of Truth aligned with docs/DATA_SCHEMAS.md).
- */
-
+/** Canonical versioned data schemas (Single Source of Truth aligned with docs/DATA_SCHEMAS.md). */
 export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive';
-
 export type SpaceTheme = 'serif-light' | 'minimal-dark' | 'forest';
-
 export type ContentType = 'post' | 'article' | 'video' | 'book_note' | 'book_list' | 'media_post';
 export type ContentFeedCategory = 'post' | 'article' | 'video';
 export type VideoOrientation = 'landscape' | 'portrait';
-
 export type ContentVisibility = 'public' | 'circle' | 'private';
-
+export type R2AuthMode = 's3' | 'worker';
 /** People Chain (@parity/product-sdk-individuality) 7-state union tag + Asset Hub DotNS PoP attestation */
 export type PersonhoodStandingTag =
-  | 'NotEnrolled'
-  | 'Lite'
-  | 'Candidate'
-  | 'MembershipReady'
-  | 'Member'
-  | 'Caution'
-  | 'Suspended'
-  | 'DotnsAttested';
+  | 'NotEnrolled' | 'Lite' | 'Candidate' | 'MembershipReady'
+  | 'Member' | 'Caution' | 'Suspended' | 'DotnsAttested';
 
 export interface CircleMemberKeyRecordV1 {
   readonly address: string;
@@ -44,8 +32,6 @@ export interface SpaceStorageConfigV1 {
   /** Must match an ExternalRequest whitelisted gateway prefix */
   readonly publicGatewayPrefix: string;
 }
-
-export type R2AuthMode = 's3' | 'worker';
 
 /** Local-only user BYOS credentials stored in account-isolated LocalKvStore (NEVER published on-chain). */
 export interface UserByosStorageSettingsV1 {
@@ -97,6 +83,16 @@ export interface SpaceManifestV1 {
   readonly redirectTo?: string;
   readonly updatedAt: number;
   readonly signature: string;
+  /** V2.0 monotonic sequence for rollback & multi-device conflict detection (ADR-008/009). */
+  readonly manifestSeq?: number;
+  /** V2.0 order-independent SHA-256 digest of all manifest items (VF-21). */
+  readonly stateDigest?: string;
+  /** V2.0 signature algorithm spec; omitted on v1.8.0 legacy manifests. */
+  readonly signatureSpec?: 'dotverse-jcs-ed25519-v2' | 'dotverse-jcs-sr25519-v2' | 'legacy-v1';
+  /** V2.0 public key (`ed25519:<64hex>` or `sr25519:<64hex>`) for offline verification. */
+  readonly signerPublicKey?: string;
+  /** Optional offline second recovery public key (`ed25519:<64hex>`). */
+  readonly recoveryPublicKey?: string;
 }
 
 export interface AttachmentRefV1 {

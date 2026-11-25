@@ -81,6 +81,13 @@ export {
   type PocketCardValidationReceipt,
 } from './host-pocket-card.js';
 export {
+  computeManifestStateDigest,
+  prepareManifestV2ForSr25519,
+  signManifestV2Ed25519,
+  verifyManifestV2,
+  type ManifestVerificationReceipt,
+} from './manifest-crypto.js';
+export {
   clearGrantedRemoteOriginsCache,
   ensureRemoteOriginPermission,
   isRemoteOriginSessionGranted,

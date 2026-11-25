@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "description": "DotVerse V2.0 RFC 8785 JCS & stateDigest cross-implementation regression vectors (VAT-06)",
+  "jcsCases": [
+    {
+      "name": "sorts keys deterministically with Chinese, Emoji, nested objects, and strips undefined",
+      "input": { "z": 1, "a": { "d": true, "b": "独立书房📚" }, "m": [3, 2, 1] },
+      "expected": "{\"a\":{\"b\":\"独立书房📚\",\"d\":true},\"m\":[3,2,1],\"z\":1}"
+    },
+    {
+      "name": "handles empty object and array",
+      "input": { "items": [], "meta": {} },
+      "expected": "{\"items\":[],\"meta\":{}}"
+    }
+  ],
+  "stateDigestCases": [
+    {
+      "name": "order-independent state digest input sorts by id + contentHash + visibility",
+      "items": [
+        { "id": "b_2", "contentHash": "sha256:0x2222", "visibility": "circle" },
+        { "id": "a_1", "contentHash": "sha256:0x1111", "visibility": "public" }
+      ],
+      "expectedInput": "dotverse:v2:state\na_1 sha256:0x1111 public\nb_2 sha256:0x2222 circle\n"
+    }
+  ]
+}

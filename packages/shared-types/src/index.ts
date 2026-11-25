@@ -75,6 +75,14 @@ export {
 } from './flight-recorder.js';
 
 export {
+  buildDomainSigningInput,
+  buildManifestStateDigestInput,
+  canonicalizeJson,
+  type ManifestSignatureSpec,
+  type SigningObjectDomain,
+} from './canonical-json.js';
+
+export {
   canonicalizeManifestForSigning,
   classifyContentCategory,
   validateBookListDocumentV1,
