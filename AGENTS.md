@@ -73,10 +73,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v1.9.0`（V2.0 渐进式主权 Phase 2A + 2B + 2C 全量落地上线：动态外域权限与 SSRF 护栏、1 MiB 流式哈希与 R2 S3 断点续传/取消清理、RFC 8785 JCS 规范化 + Ed25519/SR25519 双算法真验签、跨设备冲突检测合并、零依赖离线备份校验 CLI `scripts/verify-backup.mjs`、5×5 跨存储迁移前置预检弹窗与 60 步多账号/多存储混沌状态机；并在 `v1.8.0` 三阶段 25/25 功能 + `EC-01`~`EC-19` 全加固基线上平滑原地升级）**
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeic77eknydfaqaddmrzoeppoijfpg7ysgq2qsq5bn5tolts6vfldky`（Bulletin Block `1800721`，Asset Hub `dotversehub30.dot` Block `16207040` / `app.dotversehub30.dot` 原子更新，`appVersion: [1, 9, 0]`，P2P retrieval `405ms` & Web 网关 `HTTP/2 200`）。
+* **当前已验证基线版本：`v1.9.1`（V2.0 渐进式主权 Phase 2A + 2B + 2C 全量落地上线并完成实机 + 真桶全链路验证：动态外域权限与 SSRF 护栏、1 MiB 流式哈希与真实 R2 52 MiB 断点续传/取消 `204` 清理、RFC 8785 JCS 规范化 + Host `deriveEntropy` Ed25519 V2 实时真签名与独立 CLI 验签、跨设备冲突检测合并、5×5 跨存储迁移前置预检弹窗 UI 与 60 步多账号/多存储混沌状态机；并在 `v1.8.0` 三阶段 25/25 功能 + `EC-01`~`EC-19` 全加固基线上平滑原地升级）**
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`（Bulletin Block `1801154`，Asset Hub `dotversehub30.dot` Block `16208382` / `app.dotversehub30.dot` 原子更新，`appVersion: [1, 9, 1]`，P2P retrieval `380ms` & Web 网关 `HTTP/2 200`）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 共 25 项核心功能 + V2.0 Phase 2A/2B/2C（`T-01`~`T-08`）全部实现；本地门禁 `78/78` 单元+跨实现向量+独立 CLI 校验+60 步混沌状态机测试全绿 + 全仓 `<= 300` 行与 SDK 边界全绿 + 真机 Polkadot Desktop 深度巡检（`npm run qa:patrol`：加载 `/assets/index-lb7oY78R.js`、`4` 页签 `0px` 溢出、`5` 项深度交互全 `OK`、`0` JS 异常、`0` console.error、`0` 网络错误、`FlightRecorder` 已挂载）全绿。
+  * **功能与质量盘点：** 共 25 项核心功能 + V2.0 Phase 2A/2B/2C（`T-01`~`T-08`）全部实现；本地门禁 `78/78` 测试全绿 + 全仓 `<= 300` 行与 SDK 边界全绿 + 真机 Polkadot Desktop + 真实 Cloudflare R2 实测（`V-01`/`V-03`/`V-04`/`V-05`/`V-07` + `verify-backup.mjs` 真 Ed25519 V2 验签与 1 字节篡改拦截 + `MigrationPreflightModal` 实测 + `npm run qa:patrol` 加载 `/assets/index-Bf-N0LPr.js`、`0` 异常/`0` 报错/`0` 网络错误、`FlightRecorder` 已挂载）全绿。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。

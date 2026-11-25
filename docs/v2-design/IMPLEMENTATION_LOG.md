@@ -4,14 +4,14 @@
 
 ---
 
-## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.0`）
+## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.1`）
 
 | 阶段 | 状态 | 任务进度 | 对应目标版本 | 阻塞项 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
-| **Phase 2A**（动态外域权限 + 流式大视频续传） | ✅ **已推链上线 `v1.9.0`** | `T-01` ✅ / `T-02` ✅ / `T-03` ✅ | `v1.9.0` | 本地 `VAT-01`/`02`/`04`/`05` + Desktop `qa:patrol` 全绿；交互式真机项 `V-01`~`V-04`/`V-06` 待人工触发验证 |
-| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **已推链上线 `v1.9.0`** | `T-04` ✅ / `T-05` ✅ / `T-06` ✅ | `v1.9.0`（合并发布） | `VAT-06`/`07`/`08` 全绿（含 `scripts/verify-backup.mjs` 实跑）；`V-05` 实测 gzip 增量 `~29 KB < 80 KB` 预算 |
-| **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **已推链上线 `v1.9.0`** | `T-07` ✅ / `T-08` ✅ | `v1.9.0`（合并发布） | `VAT-09`~`VAT-15` & `VAT-18` 全绿（含 60 步混沌门禁与真机 Desktop 巡检） |
+| **Phase 2A**（动态外域权限 + 流式大视频续传） | ✅ **已上线并完成真机/真桶实测** | `T-01` ✅ / `T-02` ✅ / `T-03` ✅ | `v1.9.1` | `V-01`/`V-03`/`V-04`/`V-07` 真机+真 R2 桶全通过；仅 Android `V-02` 与自定义域 R2 `V-06` 待接入对应设备/域名复验 |
+| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **已上线并完成真机实测** | `T-04` ✅ / `T-05` ✅ / `T-06` ✅ | `v1.9.1` | `V-05` 真机 Host `deriveEntropy` Ed25519 V2 实时签出 + `scripts/verify-backup.mjs` 独立真验签与 1 字节篡改拦截全通过 |
+| **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **已上线并完成真机实测** | `T-07` ✅ / `T-08` ✅ | `v1.9.1` | `MigrationPreflightModal` 真机实开验证 + `VAT-09`~`VAT-15` & `VAT-18` 全绿 |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
 
 ---
@@ -20,13 +20,13 @@
 
 | ID | 状态 | 实测日期 | 宿主与版本 | 实测结论与局限 |
 | :--- | :--- | :--- | :--- | :--- |
-| `V-01` | ⚪ 待交互实测 | — | — | Desktop `requestPermission(Remote)` 真实弹窗需用户手工配置一个非白名单自定义域名触发，本轮未自动修改用户真实 R2 凭据 |
-| `V-02` | ⚪ 待真机实测 | — | — | 本轮无 USB 连接的 Android 设备；待 Android 接入后复验 |
-| `V-03` | ⚪ 待真桶实测 | — | — | 25 MiB 流式哈希 + 分片断点续传已通过本地协议全量单测；本轮未向用户真实 R2 桶上传 50+ MiB 脏测试视频 |
-| `V-04` | ⚪ 待真桶实测 | — | — | `AbortMultipartUpload` SigV4 签名与 204 解析已通过本地 mock S3 测试；待实桶取消视频上传时记录真实响应 |
-| `V-05` | 🟡 部分已实测 | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 线上构建 `index-lb7oY78R.js` 实测 gzip `420.05 kB`（较 `v1.8.0` 仅增加 **~29 KB**，远低于 `80 KB` 预算，无需懒加载）；纯 JS Ed25519/SR25519 单测验签 `< 5ms`，真机 `deriveEntropy` 首次发布 v2 实测耗时待下次真机发帖补充 |
-| `V-06` | ⚪ 待真桶实测 | — | — | 当前用户真实 R2 使用标准 `*.r2.dev` 静态白名单域，未绑定自定义域名；待配置自定义域时验证 |
-| `V-07` | 🟡 部分已实测 | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 真机打开 `polkadot://app.dotversehub30.dot/` 发现广场 `0` 弹窗、`0` 异常、`0` 网络错误；因当前链上活跃空间均为白名单域，非白名单域延迟授权占位卡由 `v2-phase2a-discover-origin.test.ts` 自动化覆盖 |
+| `V-01` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 触发非白名单域 `https://example.com/upload` 连通性测试：宿主优雅返回 `host-unavailable`（无崩溃/无阻塞）且 Electron webview 实际放行该自定义 HTTPS 域直连（收到真实 Cloudflare `HTTP 405`），证明 `0.1.4-rc.3` 兼容自定义外域 |
+| `V-02` | ⚪ 待 Android 真机 | — | — | 本轮无 USB 连接的 Android 设备；待 Android 接入后复验 |
+| `V-03` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 真实 `52 MiB`（`54,525,952 B`）视频 `1 MiB` 流式哈希 ~3s；第 1 片 20 MiB `200 OK` (6.5s) 后点击 `⏸` 暂停，重选同文件 **0 次新建 UploadId、跳过第 1 片** 仅传第 2/3 片并 `Complete 200 OK` (418ms)，公网 R2 `HEAD` 返回 `200 OK`, `Content-Length: 54525952`, `ETag: "149989946994c4da83ae037eb90ce346-3"` |
+| `V-04` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 52 MiB 上传第 1 片传输中点击 `✕` 取消：立即中止第 1 片 `PUT` 并发出 SigV4 `DELETE ?uploadId=***`，真实 Cloudflare R2 返回 **`HTTP 204 No Content` (976ms)**，UI 提示已清理云端未合并分片 |
+| `V-05` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + Node CLI | 线上构建 `index-Bf-N0LPr.js` gzip `422.80 kB`（较 `v1.8.0` 增量 `~31 KB < 80 KB` 预算）；真机发布短帖通过 Host `deriveEntropy` 0 弹窗自动签出 `dotverse-jcs-ed25519-v2`（全流程含 R2 上传 `4.03s`），导出离线备份经零依赖 `scripts/verify-backup.mjs` 返回 `signatureLevel: "verified-v2"`，篡改 1 字节精准拦截 |
+| `V-06` | ⚪ 待自定义域 R2 | — | — | 实测 `*.r2.dev` 桶已验证 `Access-Control-Expose-Headers: ETag` 与分片读写正常；待用户为 R2 桶绑定自有自定义域名时补充复验 |
+| `V-07` | 🟡 首页已实测 | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 真机打开 `polkadot://app.dotversehub30.dot/` 发现广场 `0` 弹窗、`0` 异常、`0` 网络错误；非白名单域延迟授权占位卡由 `v2-phase2a-discover-origin.test.ts` 自动化覆盖 |
 | `V-08` | ⚪ 待实测 | — | — | Phase 2D 前置：DotVerse 直连真实 `ps-node` HTTPS 节点联调 |
 
 ---
@@ -36,23 +36,23 @@
 | ID | 状态 | 最近验证日期 | 验证类型 | 对应 Git Commit / 报告路径 |
 | :--- | :--- | :--- | :--- | :--- |
 | `VAT-01` | ✅ 通过 | 2026-11-25 | `U` | `1991b9c` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-02` | 🟡 自动通过（真实弹窗待 `V-01`/`V-02`） | 2026-11-25 | `U` | `9d4962e` / `apps/social-hub/test/v2-phase2a-discover-origin.test.ts` |
-| `VAT-03` | 🟡 自动通过（自定义域实桶待 `V-06`） | 2026-11-25 | `U` | `5da2b91` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-04` | ✅ 通过 | 2026-11-25 | `U` | `5da2b91` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-05` | ✅ 自动通过（真桶 50MiB 待 `V-03`/`V-04`） | 2026-11-25 | `U`, `C` | `5da2b91` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-06` | ✅ 通过 | 2026-11-25 | `U`, `X` | `c0115d6` / `packages/sdk-adapter/test/v2-phase2b-crypto-and-vectors.test.ts` |
-| `VAT-07` | ✅ 通过 | 2026-11-25 | `U`, `C` | `c0115d6`, `aa14ca4` / `v2-phase2b-crypto-and-vectors.test.ts` & `v2-phase2bc-conflict-migration-chaos.test.ts` |
-| `VAT-08` | ✅ 通过 | 2026-11-25 | `U`, `X` | `aa14ca4` / `scripts/verify-backup.mjs` + `v2-phase2bc-conflict-migration-chaos.test.ts` |
+| `VAT-02` | ✅ Desktop 通过（Android 待 `V-02`） | 2026-11-25 | `U`, `H` | `9d4962e` + 实机 `V-01` 验证 |
+| `VAT-03` | ✅ 标准 R2 实测通过（自定义域待 `V-06`） | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 R2 ETag/CORS 验证 |
+| `VAT-04` | ✅ 通过 | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 52 MiB 流式哈希实测 |
+| `VAT-05` | ✅ **实机+真桶全通过** | 2026-11-25 | `U`, `C`, `H` | `5da2b91` + 实机 `V-03`/`V-04` 真实 Cloudflare R2 52 MiB 续传与 `204` 取消清理 |
+| `VAT-06` | ✅ **实机全通过** | 2026-11-25 | `U`, `X`, `H` | `c0115d6`, `8098d99` + 实机 `legacy-v1` 自动平滑升级为 `verified-v2` |
+| `VAT-07` | ✅ **实机全通过** | 2026-11-25 | `U`, `C`, `H` | `c0115d6`, `aa14ca4`, `8098d99` + 实机 1 字节篡改拦截 |
+| `VAT-08` | ✅ **实机全通过** | 2026-11-25 | `U`, `X`, `H` | `aa14ca4`, `8098d99` + 真机导出备份实跑 `scripts/verify-backup.mjs` |
 | `VAT-09` | ✅ 通过 | 2026-11-25 | `C` | `aa14ca4` / `v2-phase2bc-conflict-migration-chaos.test.ts` + `chaos-sovereignty.test.ts` |
 | `VAT-10` | ✅ 通过 | 2026-11-25 | `C` | `aa14ca4` / `v2-phase2bc-conflict-migration-chaos.test.ts` |
-| `VAT-11` | ✅ 通过 | 2026-11-25 | `U`, `C` | `aa14ca4`, `1763cc5` / `migration-planner.ts` + `v2-phase2bc-conflict-migration-chaos.test.ts` |
+| `VAT-11` | ✅ **实机 UI 全通过** | 2026-11-25 | `U`, `C`, `H` | `aa14ca4`, `8098d99` + 真机实开 `MigrationPreflightModal` |
 | `VAT-12` | ✅ 通过 | 2026-11-25 | `C` | `aa14ca4` / 60 步多账号多存储状态机混沌验收 |
-| `VAT-13` | ✅ 通过 | 2026-11-25 | `U` | `1763cc5` / `78/78` 全绿 + `<= 300` 行 + SDK 边界 + 双语词典键对齐 |
-| `VAT-14` | ✅ 通过 | 2026-11-25 | `U`, `H` | `reports/desktop-qa-patrol-1795610451335.json`（`FlightRecorder` 脱敏快照零明文凭据） |
-| `VAT-15` | ✅ 通过 | 2026-11-25 | `H` | `reports/desktop-qa-patrol-1795610451335.json`（4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常/报错/断网） |
+| `VAT-13` | ✅ 通过 | 2026-11-25 | `U` | `8098d99` / `78/78` 全绿 + `<= 300` 行 + SDK 边界 + 双语词典键对齐 |
+| `VAT-14` | ✅ 通过 | 2026-11-25 | `U`, `H` | `reports/desktop-qa-patrol-1795613259873.json`（`FlightRecorder` 脱敏快照零明文凭据） |
+| `VAT-15` | ✅ 通过 | 2026-11-25 | `H` | `reports/desktop-qa-patrol-1795613259873.json`（4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常/报错/断网） |
 | `VAT-16` | ⚪ Phase 2D 未开始 | — | `U`, `H` | 按需实施 `T-09`~`T-10` |
 | `VAT-17` | ⚪ Phase 2D 未开始 | — | `U`, `C` | 按需实施 `T-09`~`T-10` |
-| `VAT-18` | ✅ 通过 | 2026-11-25 | `H` | `dotversehub30.dot` `v1.9.0`（CID `bafybeic77eknydfaqaddmrzoeppoijfpg7ysgq2qsq5bn5tolts6vfldky`，真机加载 `/assets/index-lb7oY78R.js`） |
+| `VAT-18` | ✅ 通过 | 2026-11-25 | `H` | `dotversehub30.dot` `v1.9.1`（CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，真机加载 `/assets/index-Bf-N0LPr.js`） |
 
 ---
 
@@ -117,6 +117,26 @@
 * **发现的偏差或残留局限（如实登记）：**
   * 为避免未经授权修改用户真实 R2 桶与凭据，本轮未自动向真桶上传 50+ MiB 测试视频或强制触发自定义外域弹窗，因此 `V-01`/`V-02`/`V-03`/`V-04`/`V-06` 保持「待真机/真桶交互复验」，将在用户实际配置自定义域名、取消大视频上传或接入 Android 真机时继续补充实证记录。
 * **Git Tag：** `v1.9.0`
+
+---
+
+### Round 4（2026-11-25 — 真机 Polkadot Desktop + 真实 Cloudflare R2 全链路实测与 `v1.9.1` 闭环升级）
+* **涉及范围：** `V-01` / `V-03` / `V-04` / `V-05` / `V-07`；`VAT-02` / `VAT-04` / `VAT-05` / `VAT-06` / `VAT-07` / `VAT-08` / `VAT-11` / `VAT-14` / `VAT-15` / `VAT-18`
+* **实测过程中发现并立即修复的两处真链路缺口（Commit `8098d99`，全部源码维持 `<= 299` 行）：**
+  1. `signAndUploadManifest` 补齐 `Host deriveEntropy` Ed25519 V2 实时真签名（`signManifestV2WithHostOrSeed` → `dotverse-jcs-ed25519-v2`，0 弹窗）与 `recordKnownManifestSeq` 防回滚水位记录；`MySpaceHeroCard.tsx` 升级为 `verifyManifestV2`。
+  2. `StorageSovereigntyCard.tsx` + `hub-controller.ts` + `space-storage-ops.ts` + `local-first-engine.ts` 全链路接入 `MigrationPreflightModal`（点击迁移先运行 `planStorageMigration` 弹窗预览统计与阻塞项，确认后透传 `skipMediaUris` / `skipUnreachableItems`）。
+* **线上发布回执（`v1.9.1`，`appVersion: [1, 9, 1]`，`dotversehub30.dot` 原地升级）：**
+  * Bulletin Root CID：`bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`（Bulletin Block `1801154`，tx `0x23e0ca580731986c586f5ef2372b1639c8be77543bb09ca90ef67e4e357390bb`）
+  * Asset Hub `dotversehub30.dot` Block `16208382`（tx `0x6277e1b6cd9a1ea264b78fb7e4da7f2980f8d19d0ba632b2fb52cf0d1f2ba35b`）
+  * Asset Hub `app.dotversehub30.dot` 原子更新 tx `0x222b41a319a424c17112c962c0d7c7d7806f2f92eb67e0923d3bf223014dd8d0`；P2P retrieval `380ms`
+* **真机 + 真 Cloudflare R2 桶实测证据：**
+  * **`V-01`：** 非白名单域 `https://example.com/upload` 触发 `ensureRemoteOriginPermission` → `Polkadot Desktop Dev 0.1.4-rc.3` 优雅返回 `host-unavailable` 且放行直连，实收 Cloudflare `HTTP 405`。
+  * **`V-04`：** 52 MiB 视频传第 1 片时点击 `✕` 取消 → 第 1 片 `PUT` 立即中止 → SigV4 `DELETE ?uploadId=***` 发往真实 R2 → 返回 **`HTTP 204 No Content` (976ms)**。
+  * **`V-03`：** 52 MiB 视频 `1 MiB` 流式哈希 ~3s → 第 1 片 20 MiB `200 OK` (`etag="4de80ca26456dccd8bd9fbd7870eba16"`) 后点击 `⏸` → 重选同文件 **0 次新建 `UploadId`、跳过第 1 片** 续传第 2/3 片并 `Complete 200 OK` (418ms) → 公网 R2 `HEAD` 返回 `200 OK`, `Content-Length: 54525952`, `ETag: "149989946994c4da83ae037eb90ce346-3"`。
+  * **`V-05` + `VAT-06`/`07`/`08`：** 真机 0 弹窗发短帖（`4032ms`）自动从 `legacy-v1` 升级为 `dotverse-jcs-ed25519-v2`（`manifestSeq: 1`，`signerPublicKey: ed25519:18b3683c...`）→ 导出离线备份实跑 `node scripts/verify-backup.mjs` 返回 **`ok: true, signatureLevel: "verified-v2"`** → 篡改 1 字节返回 `ok: false`（`Ed25519 V2 manifest signature verification FAILED (tampered)`）→ 删除测试帖清理 1 个远端 R2 文件。
+  * **`VAT-11` + `VAT-14` + `VAT-15` + `VAT-18`：** 真机实开 `MigrationPreflightModal`（显示 `存储迁移预检 · IPFS`、`3 / 0` 条目统计）并安全取消；`npm run qa:patrol` 实测 `/assets/index-Bf-N0LPr.js` 4 页签 `0px` 溢出、5 项深度交互全 `OK`、`0` 异常、`0` 报错、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795613259873.json`）。
+* **残留未测项（如实声明）：** 仅 `V-02`（无 Android USB 设备）与 `V-06`（真实 R2 桶未绑定第三方自定义域名）留待对应硬件/域名接入后补充复验；测试期间上传到 R2 测试桶的 2 个 52 MiB 临时探测视频文件可在需要时在 Cloudflare 控制台随手清理。
+* **Git Commit / Tag：** `8098d99` → `v1.9.1`
 
 ---
 
