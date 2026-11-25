@@ -1,7 +1,7 @@
 # DotVerse 产品化边缘场景审计与修复台账（EDGE_CASE_AUDIT）
 
 > **目的：** 记录从 Demo 迈向生产级产品的全功能系统性边缘场景审计、故障注入探测、修复方案与永久回归测试映射。每次修复均对应独立原子 Git Commit，便于全程追溯。
-> **基线 Tag：** `v1.7.2-baseline` → **当前加固版本：** `v1.8.0`（Round 1 + Round 2 全功能 19/19 边缘场景闭环，68/68 单元+混沌+状态机测试全绿）
+> **基线 Tag：** `v1.7.2-baseline` → **已上线加固版本：** `v1.8.0`（`dotversehub30.dot` CID `bafybeicpapaseph36fvp46wyeg2fjfc2mv2zob62ibgf6bxb3g366unboi`，Bulletin Block `1797846`，Asset Hub Block `16198541`；Round 1 + Round 2 全功能 19/19 边缘场景闭环，68/68 测试全绿，真机 Desktop 巡检 0 异常/0 控制台错误/0 网络错误）
 
 ---
 

@@ -72,10 +72,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v1.7.2`（三阶段全量收官 + 温暖纸质阅读双端体系 + 统一「短帖 / 长文 / 横竖屏视频」三形态 + 路线 A 1-Token 一键全自动配置 Cloudflare R2：3 步零预检幂等自动建桶/开 `r2.dev`/写 camelCase CORS + 自动重试新建桶冷启动 + 本地派生 S3 密钥与自动连通验证 + Pinata 单框 JWT + 删除自动清理 MP4 + 可扩展多语言 i18n — 25/25 功能 100% 完成验收）**
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeihccziue2b7phmkdkmsxrbc45455svoflk2ccacirudvfaf2f4zwa`（Bulletin Block `1795270`，Asset Hub Block `16190965`，`appVersion: [1, 7, 2]`，IPFS 网关 `HTTP 200`）。
+* **当前已验证基线版本：`v1.8.0`（三阶段 25/25 功能全量收官 + 温暖纸质阅读双端体系 + 短帖/长文/视频三形态 + 路线 A 1-Token 一键自动配置 Cloudflare R2 + 两轮全功能产品化边缘场景加固 `EC-01`~`EC-19` + 脱敏飞行黑匣子 `window.__DOTVERSE_DIAG__` + 自治真机深度巡检 `npm run qa:patrol` + Git 原子追溯归档）**
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeicpapaseph36fvp46wyeg2fjfc2mv2zob62ibgf6bxb3g366unboi`（Bulletin Block `1797846`，Asset Hub Block `16198541`，`appVersion: [1, 8, 0]`，P2P retrieval `368ms` & Web 网关 `HTTP 200`）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 共 25 项设计功能，已完整实现 **25 项（100%）**；本地门禁 `51/51` 单测全绿 + 单一主力 `Polkadot Desktop Dev 0.29.0` 真实 Rust-WASM Host Playwright E2E（含 1-Token 一键自动配 R2、R2 S3 SigV4、Pinata 单框、一键连通性测试、21.5MB 分片大视频）与真实本机 Polkadot Desktop 实测全绿。
+  * **功能与质量盘点：** 共 25 项设计功能，已完整实现 **25 项（100%）**；本地门禁 `68/68` 单元+混沌+40 步状态机测试全绿 + 300 行与 SDK 边界全绿 + 真机 Polkadot Desktop 深度巡检（`npm run qa:patrol`：`4` 页签 `0px` 溢出、`5` 项深度交互全 `OK`、`0` JS 异常、`0` console.error、`0` 网络错误、`FlightRecorder` 已挂载）全绿。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。
