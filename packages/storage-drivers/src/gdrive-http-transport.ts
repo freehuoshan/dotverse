@@ -107,7 +107,12 @@ export async function uploadJsonToGoogleDrive(
 ): Promise<Result<string, AppError>> {
   const urlRes = resolveAppsScriptUrl(cfg);
   if (!urlRes.ok) return urlRes;
-  const existingId = existingUri ? extractGoogleDriveFileId(existingUri) : null;
+  // Only reuse existing file ID when it belongs to THIS exact Apps Script deployment
+  const sameScript = Boolean(
+    existingUri &&
+      (existingUri.trim().startsWith(`${urlRes.value}?`) || existingUri.trim().startsWith(`${urlRes.value}/`))
+  );
+  const existingId = sameScript && existingUri ? extractGoogleDriveFileId(existingUri) : null;
   const postRes = await postAppsScript(urlRes.value, {
     action: 'putJson',
     token: cfg.authorizationToken ?? '',
@@ -171,6 +176,9 @@ export async function deleteUriFromGoogleDrive(
   }
   const urlRes = resolveAppsScriptUrl(cfg);
   if (!urlRes.ok) return ok({ deleted: false, note: urlRes.error.message });
+  if (targetUri.startsWith('https://script.google.com/') && !targetUri.startsWith(urlRes.value)) {
+    return ok({ deleted: false, note: '该对象属于旧 Google Drive 脚本地址，跳过远端清理' });
+  }
   const postRes = await postAppsScript(urlRes.value, {
     action: 'delete',
     token: cfg.authorizationToken ?? '',

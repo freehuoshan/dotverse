@@ -18,6 +18,7 @@ export interface LocalBackupBundleV1 {
   readonly manifest: SpaceManifestV1 | null;
   readonly articles: readonly ArticleDocumentV1[];
   readonly bookNotes: readonly BookNoteDocumentV1[];
+  readonly extraDocs?: Readonly<Record<string, unknown>>;
 }
 
 export interface EditorDraftV1 {
@@ -34,6 +35,10 @@ export interface PendingChainSyncStateV1 {
   readonly lastSyncedManifestUri: string | null;
   readonly lastSyncedAt: number | null;
   readonly pendingTags: readonly string[];
+}
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -146,38 +151,107 @@ export class AccountScopedLocalRepo {
     }
   }
 
+  /** Local-First offline copies of short posts, videos, book lists, and media posts. */
+  async listExtraDocs(): Promise<Result<Readonly<Record<string, unknown>>, AppError>> {
+    const res = await this.adapter.localKv.getJSON<Record<string, unknown>>(this.key('extra-docs'));
+    return res.ok ? ok(isPlainRecord(res.value) ? res.value : {}) : res;
+  }
+
+  async upsertExtraDoc(id: string, doc: unknown): Promise<Result<void, AppError>> {
+    const curRes = await this.listExtraDocs();
+    const next: Record<string, unknown> = curRes.ok ? { ...curRes.value } : {};
+    next[id] = doc;
+    return this.adapter.localKv.setJSON(this.key('extra-docs'), next);
+  }
+
+  async removeExtraDoc(id: string): Promise<void> {
+    const curRes = await this.listExtraDocs();
+    if (!curRes.ok || !(id in curRes.value)) return;
+    const next: Record<string, unknown> = { ...curRes.value };
+    delete next[id];
+    await this.adapter.localKv.setJSON(this.key('extra-docs'), next);
+  }
+
   async exportBackup(): Promise<Result<LocalBackupBundleV1, AppError>> {
-    const [mRes, aRes, bRes] = await Promise.all([
+    const [mRes, aRes, bRes, eRes] = await Promise.all([
       this.getManifest(),
       this.listArticles(),
       this.listBookNotes(),
+      this.listExtraDocs(),
     ]);
     if (!mRes.ok) return mRes;
     if (!aRes.ok) return aRes;
     if (!bRes.ok) return bRes;
-    return ok({ exportedAt: Date.now(), manifest: mRes.value, articles: aRes.value, bookNotes: bRes.value });
+    if (!eRes.ok) return eRes;
+    return ok({
+      exportedAt: Date.now(),
+      manifest: mRes.value,
+      articles: aRes.value,
+      bookNotes: bRes.value,
+      ...(Object.keys(eRes.value).length > 0 ? { extraDocs: eRes.value } : {}),
+    });
   }
 
   async importBackup(bundle: unknown): Promise<Result<LocalBackupBundleV1, AppError>> {
-    if (typeof bundle !== 'object' || bundle === null) {
+    if (!isPlainRecord(bundle)) {
       return appErr('INVALID_SCHEMA', '备份文件格式无效：必须为 JSON 对象');
     }
+    const hasKnownField =
+      'manifest' in bundle || 'articles' in bundle || 'bookNotes' in bundle || 'extraDocs' in bundle;
+    if (!hasKnownField) {
+      return appErr('INVALID_SCHEMA', '备份文件格式无效：缺少有效的 DotVerse 备份字段');
+    }
+
     const raw = bundle as Partial<LocalBackupBundleV1>;
     let validatedManifest: SpaceManifestV1 | null = null;
-    if (raw.manifest) {
+    if (raw.manifest !== undefined && raw.manifest !== null) {
       const mValid = validateSpaceManifestV1(raw.manifest);
       if (!mValid.ok) return mValid;
       validatedManifest = mValid.value;
-      await this.setManifest(validatedManifest);
     }
-    const articles = Array.isArray(raw.articles)
-      ? raw.articles.filter((a) => validateArticleDocumentV1(a).ok)
-      : [];
-    const bookNotes = Array.isArray(raw.bookNotes)
-      ? raw.bookNotes.filter((n) => validateBookNoteDocumentV1(n).ok)
-      : [];
-    await this.adapter.localKv.setJSON(this.key('articles'), articles);
-    await this.adapter.localKv.setJSON(this.key('book-notes'), bookNotes);
-    return ok({ exportedAt: Date.now(), manifest: validatedManifest, articles, bookNotes });
+
+    const hasArticles = Array.isArray(raw.articles);
+    const hasBookNotes = Array.isArray(raw.bookNotes);
+    const hasExtraDocs = isPlainRecord(raw.extraDocs);
+    if (!validatedManifest && !hasArticles && !hasBookNotes && !hasExtraDocs) {
+      return appErr('INVALID_SCHEMA', '备份文件格式无效：未包含任何可恢复的空间或文章数据');
+    }
+
+    if (validatedManifest) {
+      const mSaved = await this.setManifest(validatedManifest);
+      if (!mSaved.ok) return mSaved;
+    }
+
+    const existingArticlesRes = await this.listArticles();
+    const existingNotesRes = await this.listBookNotes();
+    const existingExtraRes = await this.listExtraDocs();
+
+    const articles = hasArticles
+      ? raw.articles!.filter((a) => validateArticleDocumentV1(a).ok)
+      : existingArticlesRes.ok
+        ? existingArticlesRes.value
+        : [];
+    const bookNotes = hasBookNotes
+      ? raw.bookNotes!.filter((n) => validateBookNoteDocumentV1(n).ok)
+      : existingNotesRes.ok
+        ? existingNotesRes.value
+        : [];
+    const extraDocs = hasExtraDocs
+      ? (raw.extraDocs as Record<string, unknown>)
+      : existingExtraRes.ok
+        ? existingExtraRes.value
+        : {};
+
+    if (hasArticles) await this.adapter.localKv.setJSON(this.key('articles'), articles);
+    if (hasBookNotes) await this.adapter.localKv.setJSON(this.key('book-notes'), bookNotes);
+    if (hasExtraDocs) await this.adapter.localKv.setJSON(this.key('extra-docs'), extraDocs);
+
+    return ok({
+      exportedAt: Date.now(),
+      manifest: validatedManifest,
+      articles,
+      bookNotes,
+      ...(Object.keys(extraDocs).length > 0 ? { extraDocs } : {}),
+    });
   }
 }

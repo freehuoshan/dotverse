@@ -27,18 +27,14 @@ export interface MarkdownNoteImportInput {
 }
 
 export interface PublishBookListInput {
-  readonly bookList: BookListDocumentV1;
-  readonly visibility: ContentVisibility;
-  readonly circleId?: string;
-  readonly circleRecipients?: readonly CircleRecipientInput[];
+  readonly bookList: BookListDocumentV1; readonly visibility: ContentVisibility;
+  readonly circleId?: string; readonly circleRecipients?: readonly CircleRecipientInput[];
   readonly senderPrivateKeyHex?: string;
 }
 
 export interface PublishMediaPostInput {
-  readonly mediaPost: MediaPostDocumentV1;
-  readonly visibility: ContentVisibility;
-  readonly circleId?: string;
-  readonly circleRecipients?: readonly CircleRecipientInput[];
+  readonly mediaPost: MediaPostDocumentV1; readonly visibility: ContentVisibility;
+  readonly circleId?: string; readonly circleRecipients?: readonly CircleRecipientInput[];
   readonly senderPrivateKeyHex?: string;
 }
 
@@ -108,7 +104,7 @@ export function parseMarkdownNoteWithFrontmatter(
  * F-12: Batch-import multiple local Markdown / Obsidian notes into the user's space
  * in a single manifest update (0 chain content blobs when BYOS is active).
  */
-export async function batchImportMarkdownNotesToSpace(params: {
+export function batchImportMarkdownNotesToSpace(params: {
   readonly engine: LocalFirstSyncEngine;
   readonly notes: readonly MarkdownNoteImportInput[];
   readonly authorDotName: string;
@@ -118,81 +114,85 @@ export async function batchImportMarkdownNotesToSpace(params: {
   readonly circleRecipients?: readonly CircleRecipientInput[];
   readonly senderPrivateKeyHex?: string;
 }): Promise<Result<{ snapshot: PublishSnapshotResult; importedCount: number }, AppError>> {
-  if (params.notes.length === 0) {
-    return appErr('INVALID_SCHEMA', '未选择任何 Markdown 笔记文件');
-  }
-  const manifestRes = await params.engine.getLocalManifest();
-  if (!manifestRes.ok || !manifestRes.value) {
-    return appErr('INVALID_SCHEMA', '请先在「我的空间」绑定域名并激活空间');
-  }
+  return params.engine.runSerialized(async () => {
+    if (params.notes.length === 0) {
+      return appErr('INVALID_SCHEMA', '未选择任何 Markdown 笔记文件');
+    }
+    const manifestRes = await params.engine.getLocalManifest();
+    if (!manifestRes.ok || !manifestRes.value) {
+      return appErr('INVALID_SCHEMA', '请先在「我的空间」绑定域名并激活空间');
+    }
 
-  const newEntries: ContentIndexEntryV1[] = [];
-  let lastUri = '';
+    const stagedArticles: ArticleDocumentV1[] = [];
+    const newEntries: ContentIndexEntryV1[] = [];
+    let lastUri = '';
 
-  for (let i = 0; i < params.notes.length; i++) {
-    const item = params.notes[i];
-    if (!item) continue;
-    const parsed = parseMarkdownNoteWithFrontmatter(item.fileName, item.rawMarkdown);
-    const vis = params.defaultVisibility ?? parsed.visibility;
-    const now = Date.now() + i;
-    const article: ArticleDocumentV1 = {
-      schemaVersion: 1,
-      id: `art_import_${now}_${i}`,
-      authorDotName: params.authorDotName,
-      authorAddress: params.authorAddress,
-      title: parsed.title,
-      tags: parsed.tags,
-      markdownBody: parsed.markdownBody,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const draftRes = await params.engine.saveArticleDraft(article);
-    if (!draftRes.ok) return draftRes;
+    for (let i = 0; i < params.notes.length; i++) {
+      const item = params.notes[i];
+      if (!item) continue;
+      const parsed = parseMarkdownNoteWithFrontmatter(item.fileName, item.rawMarkdown);
+      const vis = params.defaultVisibility ?? parsed.visibility;
+      const now = Date.now() + i;
+      const article: ArticleDocumentV1 = {
+        schemaVersion: 1,
+        id: `art_import_${now}_${i}`,
+        authorDotName: params.authorDotName,
+        authorAddress: params.authorAddress,
+        title: parsed.title,
+        tags: parsed.tags,
+        markdownBody: parsed.markdownBody,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const upRes = await params.engine.uploadPayloadWithVisibility(
+        `articles/${article.id}.json`,
+        article,
+        vis,
+        params.circleId,
+        params.circleRecipients,
+        params.senderPrivateKeyHex
+      );
+      if (!upRes.ok) return upRes;
+      stagedArticles.push(article);
+      lastUri = upRes.value.uri;
+      newEntries.push({
+        id: article.id,
+        type: 'article',
+        title: article.title,
+        summary: parsed.summary,
+        tags: article.tags,
+        contentHash: upRes.value.contentHash,
+        contentUri: upRes.value.uri,
+        visibility: vis,
+        ...(vis === 'circle' && params.circleId ? { circleId: params.circleId } : {}),
+        ...(vis === 'private' ? { circleId: 'private-self' } : {}),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
 
-    const upRes = await params.engine.uploadPayloadWithVisibility(
-      `articles/${article.id}.json`,
-      article,
-      vis,
-      params.circleId,
-      params.circleRecipients,
-      params.senderPrivateKeyHex
+    const mergedItems = [...newEntries, ...manifestRes.value.items];
+    const mergedInterests = Array.from(
+      new Set([
+        ...manifestRes.value.profile.interests,
+        ...newEntries.flatMap((e) => e.tags).slice(0, 6),
+      ])
     );
-    if (!upRes.ok) return upRes;
-    lastUri = upRes.value.uri;
-    newEntries.push({
-      id: article.id,
-      type: 'article',
-      title: article.title,
-      summary: parsed.summary,
-      tags: article.tags,
-      contentHash: upRes.value.contentHash,
-      contentUri: upRes.value.uri,
-      visibility: vis,
-      ...(vis === 'circle' && params.circleId ? { circleId: params.circleId } : {}),
-      ...(vis === 'private' ? { circleId: 'private-self' } : {}),
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
-  const mergedItems = [...newEntries, ...manifestRes.value.items];
-  const mergedInterests = Array.from(
-    new Set([
-      ...manifestRes.value.profile.interests,
-      ...newEntries.flatMap((e) => e.tags).slice(0, 6),
-    ])
-  );
-  const snapRes = await params.engine.signAndUploadManifest(
-    {
-      ...manifestRes.value,
-      profile: { ...manifestRes.value.profile, interests: mergedInterests },
-      items: mergedItems,
-      updatedAt: Date.now(),
-    },
-    lastUri
-  );
-  if (!snapRes.ok) return snapRes;
-  return ok({ snapshot: snapRes.value, importedCount: newEntries.length });
+    const snapRes = await params.engine.signAndUploadManifest(
+      {
+        ...manifestRes.value,
+        profile: { ...manifestRes.value.profile, interests: mergedInterests },
+        items: mergedItems,
+        updatedAt: Date.now(),
+      },
+      lastUri
+    );
+    if (!snapRes.ok) return snapRes;
+    for (const art of stagedArticles) {
+      await params.engine.saveArticleDraft(art);
+    }
+    return ok({ snapshot: snapRes.value, importedCount: newEntries.length });
+  });
 }
 
 export async function publishBookListToSpace(
@@ -223,7 +223,9 @@ export async function publishBookListToSpace(
     createdAt: input.bookList.createdAt,
     updatedAt: Date.now(),
   };
-  return engine.appendEntryAndUploadManifest(entry);
+  const snap = await engine.appendEntryAndUploadManifest(entry);
+  if (snap.ok) await engine.getLocalRepo().upsertExtraDoc(input.bookList.id, input.bookList);
+  return snap;
 }
 
 export async function publishMediaPostToSpace(
@@ -253,38 +255,44 @@ export async function publishMediaPostToSpace(
     createdAt: input.mediaPost.createdAt,
     updatedAt: Date.now(),
   };
-  return engine.appendEntryAndUploadManifest(entry);
+  const snap = await engine.appendEntryAndUploadManifest(entry);
+  if (snap.ok) await engine.getLocalRepo().upsertExtraDoc(input.mediaPost.id, input.mediaPost);
+  return snap;
 }
 
 /** F-15: Synchronize circle membership into SpaceManifestV1.circles and re-sign manifest. */
-export async function syncCircleMembershipToManifest(
+export function syncCircleMembershipToManifest(
   engine: LocalFirstSyncEngine,
   entry: CircleMembershipEntryV1
 ): Promise<Result<PublishSnapshotResult | null, AppError>> {
-  const manifestRes = await engine.getLocalManifest();
-  if (!manifestRes.ok || !manifestRes.value) return ok(null);
-  const existing = manifestRes.value.circles.filter((c) => c.circleId !== entry.circleId);
-  return engine.signAndUploadManifest(
-    { ...manifestRes.value, circles: [entry, ...existing], updatedAt: Date.now() },
-    ''
-  );
+  return engine.runSerialized(async () => {
+    const manifestRes = await engine.getLocalManifest();
+    if (!manifestRes.ok || !manifestRes.value) return ok(null);
+    const existing = manifestRes.value.circles.filter((c) => c.circleId !== entry.circleId);
+    return engine.signAndUploadManifest(
+      { ...manifestRes.value, circles: [entry, ...existing], updatedAt: Date.now() },
+      ''
+    );
+  });
 }
 
 /** F-06: Stamp redirectTo onto an existing SpaceManifestV1 when upgrading to a standalone .dot domain. */
-export async function stampRedirectTargetOnManifest(
+export function stampRedirectTargetOnManifest(
   engine: LocalFirstSyncEngine,
   redirectTo: string
 ): Promise<Result<PublishSnapshotResult, AppError>> {
-  const manifestRes = await engine.getLocalManifest();
-  if (!manifestRes.ok || !manifestRes.value) {
-    return appErr('INVALID_SCHEMA', '尚未初始化个人空间，无法配置重定向目标');
-  }
-  const cleanTarget = redirectTo.trim().toLowerCase();
-  if (!cleanTarget.endsWith('.dot')) {
-    return appErr('INVALID_SCHEMA', '重定向目标必须是有效的 .dot 域名');
-  }
-  return engine.signAndUploadManifest(
-    { ...manifestRes.value, redirectTo: cleanTarget, updatedAt: Date.now() },
-    ''
-  );
+  return engine.runSerialized(async () => {
+    const manifestRes = await engine.getLocalManifest();
+    if (!manifestRes.ok || !manifestRes.value) {
+      return appErr('INVALID_SCHEMA', '尚未初始化个人空间，无法配置重定向目标');
+    }
+    const cleanTarget = redirectTo.trim().toLowerCase();
+    if (!cleanTarget.endsWith('.dot')) {
+      return appErr('INVALID_SCHEMA', '重定向目标必须是有效的 .dot 域名');
+    }
+    return engine.signAndUploadManifest(
+      { ...manifestRes.value, redirectTo: cleanTarget, updatedAt: Date.now() },
+      ''
+    );
+  });
 }

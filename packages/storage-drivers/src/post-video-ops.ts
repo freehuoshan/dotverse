@@ -71,7 +71,9 @@ export async function publishShortPostToSpace(
     createdAt: input.post.createdAt,
     updatedAt: Date.now(),
   };
-  return engine.appendEntryAndUploadManifest(entry);
+  const snap = await engine.appendEntryAndUploadManifest(entry);
+  if (snap.ok) await engine.getLocalRepo().upsertExtraDoc(input.post.id, input.post);
+  return snap;
 }
 
 export async function publishVideoPostToSpace(
@@ -105,5 +107,7 @@ export async function publishVideoPostToSpace(
     createdAt: input.video.createdAt,
     updatedAt: Date.now(),
   };
-  return engine.appendEntryAndUploadManifest(entry);
+  const snap = await engine.appendEntryAndUploadManifest(entry);
+  if (snap.ok) await engine.getLocalRepo().upsertExtraDoc(input.video.id, input.video);
+  return snap;
 }

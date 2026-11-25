@@ -164,7 +164,14 @@ export async function uploadBlobOverByosHttp(
       form.append('file', new Blob([copy], { type: mimeType }), cleanName);
       const headers: Record<string, string> = {};
       if (cfg.authorizationToken) headers['Authorization'] = `Bearer ${cfg.authorizationToken}`;
-      const resp = await globalThis.fetch(endpoint, { method: 'POST', headers, body: form });
+      const resp = await globalThis.fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: form,
+        ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? { signal: AbortSignal.timeout(45_000) }
+          : {}),
+      });
       if (!resp.ok) {
         return appErr('STORAGE_UPLOAD_FAILED', `Pinata 文件上传失败 (HTTP ${resp.status})`);
       }
@@ -210,7 +217,14 @@ export async function uploadBlobOverByosHttp(
     onProgress?.(20, '正在直传文件至自有存储...');
     const headers: Record<string, string> = { 'Content-Type': mimeType || 'application/octet-stream' };
     if (cfg.authorizationToken) headers['Authorization'] = `Bearer ${cfg.authorizationToken}`;
-    const resp = await globalThis.fetch(target, { method: 'PUT', headers, body: copy });
+    const resp = await globalThis.fetch(target, {
+      method: 'PUT',
+      headers,
+      body: copy,
+      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? { signal: AbortSignal.timeout(45_000) }
+        : {}),
+    });
     if (!resp.ok) {
       return appErr('STORAGE_UPLOAD_FAILED', `自有存储文件上传失败 (HTTP ${resp.status})`);
     }

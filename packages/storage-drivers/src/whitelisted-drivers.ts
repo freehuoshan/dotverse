@@ -187,6 +187,9 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
     if (!this.isByosLive) {
       return appErr('STORAGE_UPLOAD_FAILED', '图片、视频与附件严禁写入区块链！请先在「我的空间 → 存储主权」配置你自己的外部存储。');
     }
+    if (bytes.byteLength === 0) {
+      return appErr('INVALID_SCHEMA', '不能上传 0 字节的空文件');
+    }
     const digestHex = bytesToHex(sha256(bytes));
     const contentHash = `sha256:0x${digestHex}`;
     const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, '-');

@@ -83,3 +83,25 @@ export {
   type R2AutoProvisionInput,
   type R2AutoProvisionResult,
 } from './r2-auto-provision.js';
+
+export {
+  canOverwriteUriInPlace,
+  inspectSpaceStorageConsistency,
+  normalizeGatewayPrefix,
+  uriBelongsToGateway,
+  type StorageConsistencyReportV1,
+} from './storage-audit.js';
+
+export {
+  collectAllMediaUrisFromDoc,
+  isMigratableMediaUri,
+  rewriteMediaUrisInDoc,
+} from './byos-media-migration.js';
+
+export {
+  cleanupDeletedItemRemoteObjects,
+  executePlannedRemoteCleanup,
+  planDeletedItemRemoteCleanup,
+  type PlannedRemoteCleanup,
+  type RemoteCleanupSummary,
+} from './remote-cleanup.js';
