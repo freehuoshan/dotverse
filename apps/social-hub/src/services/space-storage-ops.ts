@@ -1,7 +1,7 @@
 import {
   appErr,
   ok,
-  validateExternalGatewayUrl,
+  validateDynamicExternalUrl,
   validateSpaceManifestV1,
   type AppError,
   type ArticleDocumentV1,
@@ -46,10 +46,10 @@ export interface SyncedAccountContext {
 export function validateByosSettingsUrls(
   settings: UserByosStorageSettingsV1
 ): Result<true, AppError> {
-  const prefixCheck = validateExternalGatewayUrl(settings.publicGatewayPrefix);
+  const prefixCheck = validateDynamicExternalUrl(settings.publicGatewayPrefix);
   if (!prefixCheck.ok) return prefixCheck;
   if (settings.uploadEndpoint) {
-    const epCheck = validateExternalGatewayUrl(settings.uploadEndpoint);
+    const epCheck = validateDynamicExternalUrl(settings.uploadEndpoint);
     if (!epCheck.ok) return epCheck;
   }
   return ok(true);

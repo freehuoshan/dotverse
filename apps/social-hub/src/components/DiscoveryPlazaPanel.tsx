@@ -253,10 +253,24 @@ export const DiscoveryPlazaPanel: React.FC<DiscoveryPlazaPanelProps> = ({
                   )}
 
                   <div className="card-footer">
-                    <span className="muted-count">{t('discover.itemCount', { count: card.manifest.items.length })}</span>
-                    <button type="button" className="btn-ghost-sm" onClick={() => setSelectedSpace(card)}>
-                      {t('discover.previewSpace')}
-                    </button>
+                    <span className="muted-count">
+                      {card.requiresOriginPermission ? `🔒 ${card.remoteOriginHost}` : t('discover.itemCount', { count: card.manifest.items.length })}
+                    </span>
+                    {card.requiresOriginPermission ? (
+                      <button
+                        type="button" className="btn-secondary-sm" data-testid="discover-authorize-origin-btn"
+                        onClick={async () => {
+                          setReadError(null);
+                          const authRes = await controller.adapter.ensureRemoteOrigin?.(card.record.manifestUri);
+                          if (authRes && !authRes.ok) { setReadError(formatError(authRes.error)); return; }
+                          await runSearch();
+                        }}
+                      >
+                        {t('discover.previewSpace')}
+                      </button>
+                    ) : (
+                      <button type="button" className="btn-ghost-sm" onClick={() => setSelectedSpace(card)}>{t('discover.previewSpace')}</button>
+                    )}
                   </div>
                 </article>
               );

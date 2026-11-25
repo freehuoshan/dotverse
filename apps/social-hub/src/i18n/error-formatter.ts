@@ -79,10 +79,13 @@ const FALLBACK_KEY_BY_CODE: Readonly<Record<ErrorCode, TranslationKey>> = {
   DECRYPTION_FAILED: 'err.fallback.DECRYPTION_FAILED',
   PAYLOAD_TOO_LARGE: 'err.fallback.PAYLOAD_TOO_LARGE',
   UNAUTHORIZED_GATEWAY: 'err.fallback.UNAUTHORIZED_GATEWAY',
+  PERMISSION_DENIED_BY_USER: 'err.fallback.PERMISSION_DENIED_BY_USER',
   STORAGE_UPLOAD_FAILED: 'err.fallback.STORAGE_UPLOAD_FAILED',
   STORAGE_FETCH_FAILED: 'err.fallback.STORAGE_FETCH_FAILED',
   CONTRACT_CALL_FAILED: 'err.fallback.CONTRACT_CALL_FAILED',
   INVALID_SCHEMA: 'err.fallback.INVALID_SCHEMA',
+  VERSION_CONFLICT: 'err.fallback.VERSION_CONFLICT',
+  MIGRATION_BLOCKED: 'err.fallback.MIGRATION_BLOCKED',
 };
 
 export function localizeError(error: AppError | string, t: TranslateFn): string {

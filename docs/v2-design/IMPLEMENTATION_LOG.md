@@ -8,8 +8,8 @@
 
 | 阶段 | 状态 | 任务进度 | 对应目标版本 | 阻塞项 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
-| **V2-D 详细设计评审** | 🟡 **待用户评审拍板** | 7/7 设计文档已完稿 | — | 待用户确认 [README.md](./README.md) 中的 `ADR-006` ~ `ADR-010` |
-| **Phase 2A**（动态外域权限 + 流式大视频续传） | ⚪ 未开始 | `T-01` ⬜ / `T-02` ⬜ / `T-03` ⬜ | `v1.9.0` | 前置实测：`V-01`, `V-02`, `V-03`, `V-04`, `V-06`, `V-07` |
+| **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
+| **Phase 2A**（动态外域权限 + 流式大视频续传） | ✅ **代码与自动验收全绿** | `T-01` ✅ / `T-02` ✅ / `T-03` ✅ | `v1.9.0` | 本地 `VAT-01`/`02`/`04`/`05` 全绿；真机 `V-01`~`V-04`/`V-06`/`V-07` 待推链或本机实测登记 |
 | **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ⚪ 未开始 | `T-04` ⬜ / `T-05` ⬜ / `T-06` ⬜ | `v1.10.0` | 前置实测：`V-05` |
 | **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ⚪ 未开始 | `T-07` ⬜ / `T-08` ⬜ | `v1.11.0` | 依赖 2A + 2B |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
@@ -45,6 +45,23 @@
 * **完成内容：** 完成 `freehuoshan/personal-space` 代码与架构比对，在 `docs/v2-design/` 下落盘完整 7 份 V2 设计、协议、存储迁移矩阵、26 项故障评审、防碎片化边界与验证任务书。
 * **本地门禁：** 基线 `v1.8.0` 保持 68/68 全绿、全仓 `<= 300` 行、线上 `dotversehub30.dot` 稳定运行（CID `bafybeicpapaseph36fvp46wyeg2fjfc2mv2zob62ibgf6bxb3g366unboi`）。
 * **下一步：** 等待用户评审 [README.md](./README.md) 中的 `ADR-006` ~ `ADR-010` 并确认启动阶段（推荐按 `Phase 2A` → `2B` → `2C` → `2D` 顺序推进）。
+
+---
+
+### Round 1（2026-11-25 — Phase 2A `T-01` ~ `T-03`：动态外域权限 + 1 MiB 流式哈希与 R2 断点续传）
+* **涉及范围：** `T-01` / `T-02` / `T-03`；自动验收 `VAT-01`、`VAT-02`、`VAT-04`、`VAT-05`、`VAT-13`
+* **新增/修改文件（全部 `<= 299` 行）：**
+  * `packages/shared-types/src/dynamic-url-guard.ts`（179 行，SSRF/私网/非 HTTPS/带端口硬护栏 + `StorageDriverCapabilities`）
+  * `packages/shared-types/src/result.ts`、`src/index.ts`（新增 `PERMISSION_DENIED_BY_USER`、`VERSION_CONFLICT`、`MIGRATION_BLOCKED` 与 `appErr` 结构化 i18n 参数）
+  * `packages/sdk-adapter/src/host-remote-permission.ts`（117 行，封装 `@parity/product-sdk-host` `requestPermission({ tag: 'Remote' })` + 静态白名单零弹窗快车道 + 会话缓存 + 60s 超时）
+  * `packages/sdk-adapter/src/types.ts`、`host-sdk-adapter.ts`、`mock-host-adapter.ts`、`index.ts`
+  * `packages/storage-drivers/src/resumable-upload.ts`（162 行，1 MiB 切片增量 `streamSha256Blob` + 按账户/桶/内容哈希/大小隔离的 24h `UploadCheckpointStore`）
+  * `packages/storage-drivers/src/r2-s3-multipart.ts`（269 行，按需切片读取、断点跳过已传分片、502/503/504 重试、取消调用 `AbortMultipartUpload`）、`r2-s3-sigv4.ts`、`byos-http-transport.ts`（295 行）、`whitelisted-drivers.ts`（298 行）、`gateway-seed.ts`（201 行）、`local-first-engine.ts`（296 行）、`index.ts`
+  * `apps/social-hub/src/services/content-reader.ts`、`space-storage-ops.ts`、`hub-controller.ts`、`discovery-matcher.ts`（279 行，发现广场非白名单域延迟授权占位卡，0 批量弹窗）、`components/DiscoveryPlazaPanel.tsx`（299 行）、`components/VideoPostForm.tsx`（299 行，直传 `File` 零整包 OOM + 暂停/取消按钮）、`i18n/error-formatter.ts`、`i18n/locales/{zh-CN,en}/errors.ts`
+  * 新增测试：`packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts`、`apps/social-hub/test/v2-phase2a-discover-origin.test.ts`
+* **本地自动门禁：** `npm run verify:local` 全绿（73/73 单元+混沌测试通过）、全仓 `<= 300` 行（`ALL_SOURCE_FILES_UNDER_300_LINES_OK`）、零越层 SDK 导入（`SDK_BOUNDARY_OK`）、中英双语词典键编译期 100% 对齐。
+* **真机宿主实测证据：** 本轮尚未推送至 `dotversehub30.dot` 做真实 Desktop/Android 弹窗与 50MiB 真视频续传实测（`V-01`~`V-04`、`V-06`、`V-07` 保持「待实测」，将在 Phase 2B/2C 完成或随 `v1.9.0` 推送后逐项真机复验登记）。
+* **残留局限：** 发现广场自定义域卡片已落地“零弹窗延迟授权”；`AbortMultipartUpload` 与断点续传已在完整 mock S3 协议测试中通过，真实 Cloudflare R2 `204` 响应待 `V-04` 真桶实测确认。
 
 ---
 

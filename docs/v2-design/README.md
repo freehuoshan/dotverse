@@ -1,6 +1,6 @@
 # DotVerse V2.0 详细设计入口与防漂移宪章（Progressive Sovereignty）
 
-> **状态：** 设计草案（`V2-D` 设计评审阶段）— **尚未开始任何 V2 业务代码实现**。必须经用户逐项评审并拍板第 3 节的 5 项关键决策（`ADR-006` ~ `ADR-010`）后，方可按 [VERIFICATION_AND_TASKS.md](./VERIFICATION_AND_TASKS.md) 从 `V-01` 前置实测与 `T-01` 依次启动实施。
+> **状态：** `ADR-006` ~ `ADR-010` 已于 **2026-11-25 经用户评审确认接受**，现按 [VERIFICATION_AND_TASKS.md](./VERIFICATION_AND_TASKS.md) 分阶段实施（Phase 2A → 2B → 2C → 2D），每轮实测证据登记于 [IMPLEMENTATION_LOG.md](./IMPLEMENTATION_LOG.md)。
 > **制定日期：** 2026-11-25
 > **基线版本：** DotVerse `v1.8.0`（`dotversehub30.dot`，CID `bafybeicpapaseph36fvp46wyeg2fjfc2mv2zob62ibgf6bxb3g366unboi`，25/25 功能全量闭环，68/68 测试全绿）
 > **架构定位：** 以 **DotVerse 为主干、产品层与 Polkadot 网络层**，建立「渐进式主权阶梯（L1 8KB 体验 → L2 1-Token R2/Pinata/GDrive/自定义域 → L3 可选 `ps-node` 自托管 Rust 节点）」，并精准吸收 `personal-space` 的协议严谨性、动态外域权限与大文件续传可靠性。

@@ -9,7 +9,7 @@ import {
   type PocketCardValidationReceipt, type PolkadotProductAdapter,
 } from '@research/sdk-adapter';
 import {
-  LocalFirstSyncEngine, type ExternalContentStorageDriver, type MarkdownNoteImportInput,
+  LocalFirstSyncEngine, type BlobSource, type ExternalContentStorageDriver, type MarkdownNoteImportInput,
   type PendingChainSyncStateV1, type PublishSnapshotResult, type StorageMigrationResult,
 } from '@research/storage-drivers';
 import {
@@ -184,8 +184,14 @@ export class SocialHubController {
     return ok({ record: upgRes.value, snapshot: snapRes.value });
   }
 
-  uploadMediaAttachment(name: string, mimeType: string, bytes: Uint8Array, onProgress?: (percent: number, label: string) => void): Promise<Result<AttachmentRefV1, AppError>> {
-    return this.syncEngine.uploadAttachment(name, mimeType, bytes, onProgress);
+  uploadMediaAttachment(
+    name: string,
+    mimeType: string,
+    source: BlobSource,
+    onProgress?: (percent: number, label: string) => void,
+    signal?: AbortSignal
+  ): Promise<Result<AttachmentRefV1, AppError>> {
+    return this.syncEngine.uploadAttachment(name, mimeType, source, onProgress, signal);
   }
   publishArticleAndBroadcast(params: PublishArticleInput): Promise<Result<PublishSnapshotResult, AppError>> { return publishArticleToSpace(this.adapter, this.syncEngine, this.bindingService, params); }
   publishBookNoteAndBroadcast(params: PublishBookNoteInput): Promise<Result<PublishSnapshotResult, AppError>> { return publishBookNoteToSpace(this.adapter, this.syncEngine, this.bindingService, params); }

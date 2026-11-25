@@ -21,6 +21,7 @@ import {
   createArweaveDriver,
   createGoogleDriveDriver,
   createIpfsDriver,
+  createKvUploadCheckpointStore,
   createR2Driver,
   decryptFromCircle,
   type CircleRecipientInput,
@@ -28,11 +29,24 @@ import {
   type GatewayCredentialsConfig,
 } from '@research/storage-drivers';
 
+function buildSharedAdapterHooks(adapter: PolkadotProductAdapter): Pick<
+  GatewayCredentialsConfig,
+  'ensureRemoteOrigin' | 'checkpointStore' | 'accountAddress'
+> {
+  const acct = adapter.getCurrentAccount()?.address;
+  return {
+    ...(adapter.ensureRemoteOrigin ? { ensureRemoteOrigin: (u: string) => adapter.ensureRemoteOrigin!(u) } : {}),
+    checkpointStore: createKvUploadCheckpointStore(adapter.localKv),
+    ...(acct ? { accountAddress: acct } : {}),
+  };
+}
+
 export function createDriverByType(
   type: StorageDriverType,
   adapter: PolkadotProductAdapter
 ): ExternalContentStorageDriver {
   const creds: GatewayCredentialsConfig = {
+    ...buildSharedAdapterHooks(adapter),
     onChainMirror: {
       put: (uri, json) => adapter.chain.putContentBlob(uri, json),
       get: (uri) => adapter.chain.getContentBlob(uri),
@@ -56,6 +70,7 @@ export function createDriverFromByosSettings(
       Boolean(settings.r2AccessKeyId?.trim()) &&
       Boolean(settings.r2SecretAccessKey?.trim());
     const byosCreds: GatewayCredentialsConfig = {
+      ...buildSharedAdapterHooks(adapter),
       enableNetworkHttp: true,
       ...(settings.uploadEndpoint ? { uploadEndpoint: settings.uploadEndpoint } : {}),
       ...(settings.authorizationToken ? { authorizationToken: settings.authorizationToken } : {}),

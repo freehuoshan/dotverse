@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type {
   ContentVisibility,
   SpaceManifestV1,
@@ -62,6 +62,7 @@ export const VideoPostForm: React.FC<VideoPostFormProps> = ({
   const [uploadPct, setUploadPct] = useState<number | null>(null);
   const [gdriveTooLargeMb, setGdriveTooLargeMb] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   const handleVideoUrlChange = (nextUrl: string) => {
     setVideoUri(nextUrl);
@@ -84,32 +85,28 @@ export const VideoPostForm: React.FC<VideoPostFormProps> = ({
       return;
     }
 
-    setIsBusy(true);
-    setUploadPct(5);
+    const abortCtrl = new AbortController();
+    uploadAbortRef.current = abortCtrl;
+    setIsBusy(true); setUploadPct(2);
     onStatus(t('video.probing', { name: file.name }), null);
     try {
       const meta = await probeLocalVideoMetadata(file);
-      setOrientation(meta.orientation);
-      setDurationSeconds(meta.durationSeconds);
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      setOrientation(meta.orientation); setDurationSeconds(meta.durationSeconds);
+      // V2.0 (ADR-007 / VF-10): Pass File (Blob) directly for 1 MiB streaming SHA-256 + resumable slicing (zero OOM)
       const res = await controller.uploadMediaAttachment(
-        file.name,
-        file.type || 'video/mp4',
-        bytes,
-        (pct, label) => { setUploadPct(pct); onStatus(formatProgress(label), null); }
+        file.name, file.type || 'video/mp4', file,
+        (pct, label) => { setUploadPct(pct); onStatus(formatProgress(label), null); },
+        abortCtrl.signal
       );
       if (!res.ok) { onStatus(null, formatError(res.error)); return; }
-      setVideoUri(res.value.uri);
-      setVideoMimeType(res.value.mimeType);
+      setVideoUri(res.value.uri); setVideoMimeType(res.value.mimeType);
       if (!title.trim()) setTitle(file.name.replace(/\.[^.]+$/, ''));
       const orient = meta.orientation === 'portrait' ? t('video.orientPortraitShort') : t('video.orientLandscapeShort');
       onStatus(t('video.uploaded', { orient, uri: res.value.uri }), null);
     } catch (cause) {
       onStatus(null, cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setIsBusy(false);
-      setUploadPct(null);
-      e.target.value = '';
+      uploadAbortRef.current = null; setIsBusy(false); setUploadPct(null); e.target.value = '';
     }
   };
 
@@ -207,8 +204,16 @@ export const VideoPostForm: React.FC<VideoPostFormProps> = ({
         />
 
         {uploadPct !== null && (
-          <div className="upload-progress-bar" role="progressbar" aria-valuenow={uploadPct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="upload-progress-fill" style={{ width: `${uploadPct}%` }} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="upload-progress-bar" style={{ flex: 1 }} role="progressbar" aria-valuenow={uploadPct} aria-valuemin={0} aria-valuemax={100}>
+              <div className="upload-progress-fill" style={{ width: `${uploadPct}%` }} />
+            </div>
+            {uploadAbortRef.current && (
+              <>
+                <button type="button" className="btn-ghost-xs" data-testid="video-upload-pause-btn" onClick={() => uploadAbortRef.current?.abort('pause')}>⏸</button>
+                <button type="button" className="btn-ghost-xs" data-testid="video-upload-cancel-btn" onClick={() => uploadAbortRef.current?.abort('cancel')}>✕</button>
+              </>
+            )}
           </div>
         )}
 

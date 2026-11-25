@@ -1,5 +1,6 @@
 import {
   ok,
+  validateDynamicExternalUrl,
   validateSpaceManifestV1,
   verifySpaceManifestSignature,
   type AgentDiscoveryFeedV1,
@@ -10,6 +11,7 @@ import {
 } from '@research/shared-types';
 import {
   CANONICAL_HUB_DOMAIN,
+  isRemoteOriginSessionGranted,
   matchesInterestsBloom,
   type PolkadotProductAdapter,
 } from '@research/sdk-adapter';
@@ -22,6 +24,9 @@ export interface DiscoveredSpaceCard {
   readonly matchScore: number;
   readonly matchedTags: readonly string[];
   readonly signatureValid: boolean;
+  /** True when the space lives on a non-whitelisted custom HTTPS host awaiting explicit click-to-authorize (VF-17). */
+  readonly requiresOriginPermission?: boolean;
+  readonly remoteOriginHost?: string;
 }
 
 export interface DiscoveryQueryOptions {
@@ -113,13 +118,48 @@ export async function matchAndDiscoverSpaces(
   for (let i = 0; i < candidates.length && cards.length < maxCandidates; i += batchSize) {
     const slice = candidates.slice(i, i + batchSize);
     const fetched = await Promise.all(
-      slice.map(async (rec) => ({
-        rec,
-        manifest: await fetchManifestCached(driver, rec.manifestUri),
-      }))
+      slice.map(async (rec) => {
+        const dynCheck = validateDynamicExternalUrl(rec.manifestUri);
+        if (!dynCheck.ok) {
+          hubDiagnostics.record({
+            level: 'warn', action: 'discover.skipUnsafeUri', ok: false,
+            errorCode: dynCheck.error.code, message: dynCheck.error.message, meta: { uri: rec.manifestUri },
+          });
+          return { rec, manifest: null as SpaceManifestV1 | null, deferredHost: null as string | null };
+        }
+        // VF-17: Never trigger runtime permission popups during batch Discover loading
+        if (!dynCheck.value.isStaticWhitelisted && !isRemoteOriginSessionGranted(rec.manifestUri)) {
+          return { rec, manifest: null as SpaceManifestV1 | null, deferredHost: dynCheck.value.hostname };
+        }
+        return { rec, manifest: await fetchManifestCached(driver, rec.manifestUri), deferredHost: null as string | null };
+      })
     );
 
-    for (const { rec, manifest } of fetched) {
+    for (const { rec, manifest, deferredHost } of fetched) {
+      if (deferredHost) {
+        if (queryLower && !rec.dotName.toLowerCase().includes(queryLower) && !deferredHost.includes(queryLower)) continue;
+        cards.push({
+          record: rec,
+          manifest: {
+            schemaVersion: 1,
+            dotName: rec.dotName,
+            ownerAddress: rec.owner,
+            personhoodVerified: rec.popVerified,
+            profile: { displayName: rec.dotName, bio: `Custom host: ${deferredHost}`, theme: 'serif-light', interests: [] },
+            storageConfig: { primaryDriver: 'r2', publicGatewayPrefix: `https://${deferredHost}/` },
+            items: [],
+            circles: [],
+            updatedAt: rec.updatedAt,
+            signature: '',
+          },
+          matchScore: rec.popVerified ? 20 : 5,
+          matchedTags: [],
+          signatureValid: false,
+          requiresOriginPermission: true,
+          remoteOriginHost: deferredHost,
+        });
+        continue;
+      }
       if (!manifest) continue;
       const allSpaceTags = new Set<string>(
         manifest.profile.interests.map((t) => t.toLowerCase())
