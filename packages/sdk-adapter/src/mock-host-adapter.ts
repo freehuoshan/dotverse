@@ -5,6 +5,7 @@ import {
   type AppError,
   type CircleRecordV1,
   type Result,
+  type SpaceManifestV1,
   type SpaceRecordV1,
 } from '@research/shared-types';
 import { DevProvider, type SignerAccount } from '@parity/product-sdk-signer';
@@ -25,6 +26,7 @@ import {
 } from './dotns-utils.js';
 import { deriveAccountX25519Keypair, deriveRfc0024ProductAlias } from './host-individuality.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
+import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
 import { buildMockChainAdapter } from './mock-chain-adapter.js';
 import { populateMockEcosystemSeed } from './mock-seed.js';
 import type {
@@ -166,6 +168,13 @@ export class MockHostAdapter implements PolkadotProductAdapter {
   async ensureRemoteOrigin(url: string): Promise<Result<void, AppError>> {
     const res = await ensureRemoteOriginPermission(url, { isInsideHost: false });
     return res.ok ? ok(undefined) : res;
+  }
+
+  async signManifestV2(
+    unsigned: Omit<SpaceManifestV1, 'signature'>
+  ): Promise<Result<SpaceManifestV1, AppError>> {
+    const address = this.currentAccount?.address ?? DEFAULT_DEV_ADDRESS;
+    return signManifestV2WithHostOrSeed(unsigned, { address, isInsideHost: false, isDevFallback: true });
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {

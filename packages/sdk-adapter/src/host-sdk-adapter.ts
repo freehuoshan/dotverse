@@ -1,4 +1,4 @@
-import { appErr, ok, type AppError, type Result } from '@research/shared-types';
+import { appErr, ok, type AppError, type Result, type SpaceManifestV1 } from '@research/shared-types';
 import { getAccountsProvider, isInsideContainerSync } from '@parity/product-sdk-host';
 import { DevProvider, SignerManager, type SignerAccount } from '@parity/product-sdk-signer';
 import type { PolkadotClient } from 'polkadot-api';
@@ -13,6 +13,7 @@ import {
 } from './host-individuality.js';
 import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost } from './host-kv-wrapper.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
+import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
 import { HostReviveClient } from './host-revive-client.js';
 import { HostStatementAdapter } from './host-statement-adapter.js';
 import { MockHostAdapter } from './mock-host-adapter.js';
@@ -231,6 +232,21 @@ export class HostSdkAdapter implements PolkadotProductAdapter {
       isInsideHost: this.isInsideHostContainer(),
     });
     return res.ok ? ok(undefined) : res;
+  }
+
+  async signManifestV2(
+    unsigned: Omit<SpaceManifestV1, 'signature'>
+  ): Promise<Result<SpaceManifestV1, AppError>> {
+    if (!this.activeSession) {
+      return appErr('HOST_UNAVAILABLE', 'Connect account before signing');
+    }
+    return signManifestV2WithHostOrSeed(unsigned, {
+      address: this.activeSession.address,
+      isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined
+        ? { isDevFallback: this.activeSession.isDevFallback }
+        : {}),
+    });
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {

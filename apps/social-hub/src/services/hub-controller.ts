@@ -10,7 +10,7 @@ import {
 } from '@research/sdk-adapter';
 import {
   LocalFirstSyncEngine, type BlobSource, type ExternalContentStorageDriver, type MarkdownNoteImportInput,
-  type PendingChainSyncStateV1, type PublishSnapshotResult, type StorageMigrationResult,
+  type MigrationPlanV1, type PendingChainSyncStateV1, type PublishSnapshotResult, type StorageMigrationResult,
 } from '@research/storage-drivers';
 import {
   loadPendingChainSync, markManifestSyncedOnChain, recordPendingManifestChange,
@@ -37,6 +37,7 @@ import {
   type PublishArticleInput, type PublishBookNoteInput, type SyncedAccountContext,
 } from './space-storage-ops.js';
 import { hubDiagnostics, installGlobalDiagnosticsHandle, registerDiagnosticsContextProvider } from './diagnostics.js';
+import { runUiMigrationPreflight } from './migration-ui-ops.js';
 
 export type {
   ChainSyncReceipt, CreateBookListParams, CreateMediaPostParams, DiscoveredSpaceCard,
@@ -56,7 +57,7 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
-    installGlobalDiagnosticsHandle('1.8.0');
+    installGlobalDiagnosticsHandle('1.9.1');
     registerDiagnosticsContextProvider(() => ({
       adapterMode: this.adapter.mode,
       account: this.adapter.getCurrentAccount()?.address ?? null,
@@ -106,11 +107,21 @@ export class SocialHubController {
     }, { provisionerEndpoint: params.provisionerEndpoint, bucketName: params.bucketName });
   }
 
-  async migrateStorageBackend(settings: UserByosStorageSettingsV1, onProgress?: (step: string) => void): Promise<Result<StorageMigrationResult, AppError>> {
+  planStorageMigration(settings: UserByosStorageSettingsV1): Promise<Result<MigrationPlanV1, AppError>> {
+    return runUiMigrationPreflight({ adapter: this.adapter, syncEngine: this.syncEngine, targetSettings: settings });
+  }
+
+  async migrateStorageBackend(
+    settings: UserByosStorageSettingsV1,
+    onProgress?: (step: string) => void,
+    options?: { readonly skipMediaUris?: ReadonlySet<string>; readonly skipUnreachableItems?: boolean }
+  ): Promise<Result<StorageMigrationResult, AppError>> {
     return hubDiagnostics.traceResult('storage.migrate', async () => {
       const res = await executeStorageMigration({
         adapter: this.adapter, syncEngine: this.syncEngine, bindingService: this.bindingService,
         settings, ...(onProgress ? { onProgress } : {}),
+        ...(options?.skipMediaUris ? { skipMediaUris: options.skipMediaUris } : {}),
+        ...(options?.skipUnreachableItems ? { skipUnreachableItems: true } : {}),
       });
       if (!res.ok) return res;
       this.activeByos = settings; this.activeDriver = res.value.driver;
@@ -225,37 +236,22 @@ export class SocialHubController {
     return fetchAndOpenContentItem(this.adapter, this.activeDriver, entry);
   }
 
-  async upgradeToStandaloneDotDomain(
-    newDotName: string,
-    onProgress?: (step: string) => void
-  ): Promise<Result<SpaceRecordV1, AppError>> {
+  async upgradeToStandaloneDotDomain(newDotName: string, onProgress?: (step: string) => void): Promise<Result<SpaceRecordV1, AppError>> {
     return hubDiagnostics.traceResult('domain.upgradeStandalone', async () => {
       const manifestRes = await this.syncEngine.getLocalManifest();
       const current = manifestRes.ok ? manifestRes.value : null;
       if (!current) return appErr('INVALID_SCHEMA', 'No active subname space found to upgrade');
       const oldSubname = current.dotName;
       const cleanNew = newDotName.trim().toLowerCase();
-      // Register & bind the standalone .dot FIRST so cancellation/failure never corrupts oldSubname with a broken redirectTo (EC-12)!
-      const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
-        dotName: cleanNew,
-        profile: current.profile,
-        storageConfig: current.storageConfig,
-      });
+      // Register & bind standalone .dot FIRST so failure never corrupts oldSubname (EC-12)
+      const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({ dotName: cleanNew, profile: current.profile, storageConfig: current.storageConfig });
       if (!snapRes.ok) return snapRes;
       const upgRes = await this.bindingService.upgradeToStandaloneDot({
-        oldSubname,
-        newDotName: cleanNew,
-        newManifestUri: snapRes.value.manifestUri,
-        interests: current.profile.interests,
-        displayName: current.profile.displayName,
-        description: current.profile.bio,
-        ...(onProgress ? { onProgress } : {}),
+        oldSubname, newDotName: cleanNew, newManifestUri: snapRes.value.manifestUri,
+        interests: current.profile.interests, displayName: current.profile.displayName,
+        description: current.profile.bio, ...(onProgress ? { onProgress } : {}),
       });
-      if (!upgRes.ok) {
-        // Restore previous subname manifest locally if standalone registration was cancelled/failed
-        await this.syncEngine.hydrateLocalManifest(current);
-        return upgRes;
-      }
+      if (!upgRes.ok) { await this.syncEngine.hydrateLocalManifest(current); return upgRes; }
       await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
       return upgRes;
     }, { newDotName });

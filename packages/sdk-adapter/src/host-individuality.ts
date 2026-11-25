@@ -288,13 +288,8 @@ export async function signMessageViaHostEntropyOrSigner(params: {
 }
 
 export function isSameAccountAddress(a: string, b: string): boolean {
-  const ca = a.trim();
-  const cb = b.trim();
+  const ca = a.trim(); const cb = b.trim();
   if (!ca || !cb) return false;
   if (ca.toLowerCase() === cb.toLowerCase()) return true;
-  try {
-    return ss58ToH160(ca).toLowerCase() === ss58ToH160(cb).toLowerCase();
-  } catch {
-    return false;
-  }
+  try { return ss58ToH160(ca).toLowerCase() === ss58ToH160(cb).toLowerCase(); } catch { return false; }
 }

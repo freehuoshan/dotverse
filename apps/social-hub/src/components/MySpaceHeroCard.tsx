@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { verifySpaceManifestSignature, type SpaceManifestV1 } from '@research/shared-types';
-import { buildSpaceUrls, type PocketCardValidationReceipt } from '@research/sdk-adapter';
+import type { SpaceManifestV1 } from '@research/shared-types';
+import { buildSpaceUrls, verifyManifestV2, type PocketCardValidationReceipt } from '@research/sdk-adapter';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
 import type { HubTab } from './TopNavBar.js';
@@ -35,7 +35,8 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
 }) => {
   const { t, formatError } = useI18n();
   const urls = buildSpaceUrls(manifest.dotName);
-  const sigValid = verifySpaceManifestSignature(manifest).ok;
+  const sigRes = verifyManifestV2(manifest);
+  const sigValid = sigRes.ok;
 
   const [showRedirectForm, setShowRedirectForm] = useState(false);
   const [redirectTarget, setRedirectTarget] = useState(manifest.redirectTo ?? 'alice90.dot');

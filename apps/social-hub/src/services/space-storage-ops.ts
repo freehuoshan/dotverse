@@ -127,19 +127,18 @@ export async function executeStorageMigration(params: {
   readonly bindingService: DotnsBindingService;
   readonly settings: UserByosStorageSettingsV1;
   readonly onProgress?: (step: string) => void;
+  readonly skipMediaUris?: ReadonlySet<string>;
+  readonly skipUnreachableItems?: boolean;
 }): Promise<Result<{ result: StorageMigrationResult; driver: ExternalContentStorageDriver }, AppError>> {
   const validUrls = validateByosSettingsUrls(params.settings);
   if (!validUrls.ok) return validUrls;
 
-  const newDriver = createDriverFromByosSettings(
-    params.settings,
-    params.settings.driverType,
-    params.adapter
-  );
+  const newDriver = createDriverFromByosSettings(params.settings, params.settings.driverType, params.adapter);
   const migRes = await params.syncEngine.migrateAllContentToDriver(
     newDriver,
     { primaryDriver: params.settings.driverType, publicGatewayPrefix: newDriver.gatewayPrefix },
-    params.onProgress
+    params.onProgress,
+    { ...(params.skipMediaUris ? { skipMediaUris: params.skipMediaUris } : {}), ...(params.skipUnreachableItems ? { skipUnreachableItems: true } : {}) }
   );
   if (!migRes.ok) return migRes;
 

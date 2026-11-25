@@ -1,24 +1,15 @@
 import {
-  appErr,
-  ok,
-  validateSpaceManifestV1,
-  type AppError,
-  type ArticleDocumentV1,
-  type AttachmentRefV1,
-  type BookNoteDocumentV1,
-  type ContentIndexEntryV1,
-  type ContentVisibility,
-  type Result,
-  type SpaceManifestV1,
-  type SpaceProfileV1,
-  type SpaceStorageConfigV1,
-  type UserByosStorageSettingsV1,
+  appErr, ok, validateSpaceManifestV1,
+  type AppError, type ArticleDocumentV1, type AttachmentRefV1, type BookNoteDocumentV1,
+  type ContentIndexEntryV1, type ContentVisibility, type Result, type SpaceManifestV1,
+  type SpaceProfileV1, type SpaceStorageConfigV1, type UserByosStorageSettingsV1,
 } from '@research/shared-types';
 import { computeManifestStateDigest, type PolkadotProductAdapter } from '@research/sdk-adapter';
 import { encryptForCircle, type CircleRecipientInput } from './circle-crypto.js';
 import type { ExternalContentStorageDriver } from './whitelisted-drivers.js';
 import type { BlobSource } from './resumable-upload.js';
 import { migrateSpaceStorage, type StorageMigrationResult } from './byos-migration.js';
+import { recordKnownManifestSeq } from './manifest-conflict.js';
 import { executePlannedRemoteCleanup, planDeletedItemRemoteCleanup } from './remote-cleanup.js';
 import { canOverwriteUriInPlace, uriBelongsToGateway } from './storage-audit.js';
 import { AccountScopedLocalRepo, type EditorDraftV1, type LocalBackupBundleV1, type PendingChainSyncStateV1 } from './local-kv-store.js';
@@ -208,7 +199,10 @@ export class LocalFirstSyncEngine {
   }
 
   migrateAllContentToDriver(
-    newDriver: ExternalContentStorageDriver, newStorageConfig: SpaceStorageConfigV1, onProgress?: (step: string) => void
+    newDriver: ExternalContentStorageDriver,
+    newStorageConfig: SpaceStorageConfigV1,
+    onProgress?: (step: string) => void,
+    options?: { readonly skipMediaUris?: ReadonlySet<string>; readonly skipUnreachableItems?: boolean }
   ): Promise<Result<StorageMigrationResult, AppError>> {
     return this.runSerialized(async () => {
       const manifestRes = await this.repo.getManifest();
@@ -233,6 +227,8 @@ export class LocalFirstSyncEngine {
           return ok({ manifest: signed.value.manifest, manifestUri: signed.value.manifestUri });
         },
         ...(onProgress ? { onProgress } : {}),
+        ...(options?.skipMediaUris ? { skipMediaUris: options.skipMediaUris } : {}),
+        ...(options?.skipUnreachableItems ? { skipUnreachableItems: true } : {}),
       });
       if (!res.ok) this.driver = oldDriver;
       return res;
@@ -283,15 +279,18 @@ export class LocalFirstSyncEngine {
       manifestSeq: Math.max(prevSeq + 1, unsignedManifest.manifestSeq ?? 1),
       stateDigest: computeManifestStateDigest(unsignedManifest.items),
     };
-    const sigRes = await this.adapter.signMessage(JSON.stringify(enriched));
-    if (!sigRes.ok) return sigRes;
-    const signed: SpaceManifestV1 = { ...enriched, signature: sigRes.value };
+    const signedRes = this.adapter.signManifestV2
+      ? await this.adapter.signManifestV2(enriched)
+      : await this.adapter.signMessage(JSON.stringify(enriched)).then((r) => (r.ok ? ok({ ...enriched, signature: r.value }) : r));
+    if (!signedRes.ok) return signedRes;
+    const signed = signedRes.value;
     const validRes = validateSpaceManifestV1(signed);
     if (!validRes.ok) return validRes;
     const uploadManifest = await this.driver.putJson(`${signed.dotName}/space-manifest.json`, signed);
     if (!uploadManifest.ok) return uploadManifest;
     const saveLocal = await this.repo.setManifest(signed);
     if (!saveLocal.ok) return saveLocal;
+    void recordKnownManifestSeq(this.adapter.localKv, signed.dotName, signed).catch(() => null);
     return ok({ manifest: signed, manifestUri: uploadManifest.value.uri, contentUri: contentUri || uploadManifest.value.uri });
   }
 }

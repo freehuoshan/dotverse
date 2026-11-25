@@ -6,6 +6,6 @@ export default defineConfig({
   description: 'Local-First decentralized knowledge spaces and PoP-verified human circles.',
   icon: { path: './icon.png', format: 'png' },
   executables: [
-    { kind: 'app', path: './dist', appVersion: [1, 9, 0] },
+    { kind: 'app', path: './dist', appVersion: [1, 9, 1] },
   ],
 });

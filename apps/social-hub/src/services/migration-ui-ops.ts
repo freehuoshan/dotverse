@@ -1,7 +1,9 @@
 import {
   appErr,
   type AppError,
+  type R2AuthMode,
   type Result,
+  type StorageDriverType,
   type UserByosStorageSettingsV1,
 } from '@research/shared-types';
 import type { PolkadotProductAdapter } from '@research/sdk-adapter';
@@ -48,4 +50,57 @@ export async function runUiMigrationPreflight(params: {
       return eRes.ok && id in eRes.value ? eRes.value[id] : null;
     },
   });
+}
+
+export function detectInitialR2Mode(settings: UserByosStorageSettingsV1 | null): R2AuthMode {
+  if (settings?.r2AuthMode) return settings.r2AuthMode;
+  if (settings?.r2AccessKeyId && settings?.r2SecretAccessKey) return 's3';
+  if (settings?.driverType === 'r2' && settings.uploadEndpoint?.includes('.workers.dev')) return 'worker';
+  return 's3';
+}
+
+export function buildByosDraftSettings(input: {
+  readonly driverType: StorageDriverType;
+  readonly mode: 'byos' | 'trial-mirror';
+  readonly r2AuthMode: R2AuthMode;
+  readonly gatewayPrefix: string;
+  readonly uploadEndpoint: string;
+  readonly token: string;
+  readonly r2AccessKeyId: string;
+  readonly r2SecretAccessKey: string;
+  readonly ipfsDefaultGateway: string;
+  readonly ipfsDefaultUpload: string;
+}): UserByosStorageSettingsV1 {
+  const cleanGateway = input.driverType === 'ipfs' && !input.gatewayPrefix.trim() ? input.ipfsDefaultGateway : input.gatewayPrefix.trim();
+  const cleanUpload =
+    input.driverType === 'ipfs' && !input.uploadEndpoint.trim()
+      ? input.ipfsDefaultUpload
+      : input.driverType === 'gdrive' ? cleanGateway : input.uploadEndpoint.trim();
+  const isR2S3 = input.driverType === 'r2' && input.r2AuthMode === 's3';
+  return {
+    driverType: input.driverType,
+    mode: input.mode,
+    publicGatewayPrefix: cleanGateway,
+    ...(cleanUpload ? { uploadEndpoint: cleanUpload } : {}),
+    ...(!isR2S3 && input.token.trim() ? { authorizationToken: input.token.trim() } : {}),
+    ...(input.driverType === 'r2' ? { r2AuthMode: input.r2AuthMode } : {}),
+    ...(isR2S3 && input.r2AccessKeyId.trim() ? { r2AccessKeyId: input.r2AccessKeyId.trim() } : {}),
+    ...(isR2S3 && input.r2SecretAccessKey.trim() ? { r2SecretAccessKey: input.r2SecretAccessKey.trim() } : {}),
+    updatedAt: Date.now(),
+  };
+}
+
+export function triggerBackupJsonDownload(dotName: string | undefined, jsonText: string): void {
+  try {
+    const url = URL.createObjectURL(new Blob([jsonText], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dotverse-backup-${dotName ?? 'local'}-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch {
+    /* sandbox iframe may block blob download; inline preview remains visible */
+  }
 }

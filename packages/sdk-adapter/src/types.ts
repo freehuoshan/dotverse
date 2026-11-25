@@ -4,6 +4,7 @@ import type {
   CircleRecordV1,
   PersonhoodStandingTag,
   Result,
+  SpaceManifestV1,
   SpaceRecordV1,
 } from '@research/shared-types';
 
@@ -139,6 +140,9 @@ export interface PolkadotProductAdapter {
   getEncryptionKeyMaterial(): Promise<Result<EncryptionKeyMaterial, AppError>>;
   deriveContextAlias(address: string, context: string): string;
   signMessage(message: string): Promise<Result<string, AppError>>;
+  signManifestV2?(
+    unsigned: Omit<SpaceManifestV1, 'signature'>
+  ): Promise<Result<SpaceManifestV1, AppError>>;
   navigateTo(url: string): Promise<Result<void, AppError>>;
   ensureRemoteOrigin?(url: string): Promise<Result<void, AppError>>;
   readonly localKv: LocalKvStoreAdapter;

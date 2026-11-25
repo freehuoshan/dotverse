@@ -12,8 +12,43 @@ import {
   type SpaceManifestV1,
 } from '@research/shared-types';
 import { ed25519 } from '@noble/curves/ed25519';
+import { deriveEntropy } from '@parity/product-sdk-host';
 import * as sr25519 from '@scure/sr25519';
 import { bytesToHex, hexToBytes, nacl, sha256, utf8ToBytes } from './dotns-utils.js';
+
+const cachedV2ManifestSeeds = new Map<string, Uint8Array>();
+
+/**
+ * Derives a deterministic 32-byte Ed25519 signing seed for V2 manifests (0 wallet popups).
+ * Inside Polkadot Host uses `deriveEntropy('dotverse:manifest-ed25519:v2')`; in dev/mock uses
+ * an account-scoped SHA-256 seed so verifyManifestV2 & verify-backup.mjs work identically.
+ */
+export async function signManifestV2WithHostOrSeed(
+  unsigned: Omit<SpaceManifestV1, 'signature'>,
+  params: { readonly address: string; readonly isInsideHost: boolean; readonly isDevFallback?: boolean }
+): Promise<Result<SpaceManifestV1, AppError>> {
+  let seed = cachedV2ManifestSeeds.get(params.address);
+  if (!seed) {
+    if (params.isInsideHost && !params.isDevFallback) {
+      try {
+        const hostSeed = await Promise.race([
+          deriveEntropy(utf8ToBytes(`dotverse:manifest-ed25519:v2:${params.address}`)).then((r) =>
+            r.ok && r.value.length >= 32 ? r.value.slice(0, 32) : null
+          ),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+        ]);
+        if (hostSeed) seed = hostSeed;
+      } catch {
+        // Fall through to deterministic account seed
+      }
+    }
+    if (!seed) {
+      seed = sha256(utf8ToBytes(`dotverse:manifest-ed25519-local:v2:${params.address}`));
+    }
+    cachedV2ManifestSeeds.set(params.address, seed);
+  }
+  return signManifestV2Ed25519(unsigned, seed);
+}
 
 const ED25519_KEY_RE = /^ed25519:[0-9a-f]{64}$/;
 const SR25519_KEY_RE = /^sr25519:[0-9a-f]{64}$/;
