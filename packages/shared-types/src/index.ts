@@ -58,6 +58,14 @@ export {
 } from './guards.js';
 
 export {
+  FlightRecorder,
+  redactSensitiveValue,
+  type FlightEventLevel,
+  type FlightEventV1,
+  type FlightSnapshotV1,
+} from './flight-recorder.js';
+
+export {
   canonicalizeManifestForSigning,
   classifyContentCategory,
   validateBookListDocumentV1,

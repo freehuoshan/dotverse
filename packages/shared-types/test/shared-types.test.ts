@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FlightRecorder,
   STATEMENT_MAX_BYTES,
   assertStatementSize,
   getUtf8ByteLength,
   mapResult,
   ok,
+  redactSensitiveValue,
   unwrapOr,
   validateArticleDocumentV1,
   validateBookNoteDocumentV1,
@@ -205,6 +207,35 @@ describe('@research/shared-types', () => {
         updatedAt: 1763340000000,
       });
       expect(bookRes.ok).toBe(true);
+    });
+  });
+
+  describe('Redacted FlightRecorder Diagnostics (EC-09)', () => {
+    it('redacts tokens, JWTs, secrets, and query params while capping ring buffer size', async () => {
+      const rec = new FlightRecorder(20);
+      for (let i = 0; i < 25; i++) {
+        rec.record({
+          action: `op.${i}`,
+          ok: true,
+          message: `Bearer cfut_super_secret_token_1234567890abcdef at https://script.google.com/exec?token=abc123&id=file9`,
+          meta: {
+            apiToken: 'cfut_raw_secret_value_1234567890',
+            r2SecretAccessKey: 'deadbeef'.repeat(8),
+            jwt: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature',
+            safeField: 'pub-123.r2.dev',
+          },
+        });
+      }
+      expect(rec.getEvents().length).toBe(20);
+      const snap = rec.exportSnapshot({ authorizationToken: 'should-redact', mode: 'byos' });
+      const dumped = JSON.stringify(snap);
+      expect(dumped).not.toContain('cfut_');
+      expect(dumped).not.toContain('deadbeef');
+      expect(dumped).not.toContain('eyJhbGci');
+      expect(dumped).not.toContain('abc123');
+      expect(dumped).not.toContain('should-redact');
+      expect(dumped).toContain('pub-123.r2.dev');
+      expect(redactSensitiveValue('https://x.com?key=secret99')).toBe('https://x.com?key=[REDACTED]');
     });
   });
 });

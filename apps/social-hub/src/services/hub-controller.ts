@@ -36,6 +36,7 @@ import {
   syncAccountSpaceContext, validateByosSettingsUrls,
   type PublishArticleInput, type PublishBookNoteInput, type SyncedAccountContext,
 } from './space-storage-ops.js';
+import { hubDiagnostics, installGlobalDiagnosticsHandle, registerDiagnosticsContextProvider } from './diagnostics.js';
 
 export type {
   ChainSyncReceipt, CreateBookListParams, CreateMediaPostParams, DiscoveredSpaceCard,
@@ -55,61 +56,66 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
+    installGlobalDiagnosticsHandle('1.8.0');
+    registerDiagnosticsContextProvider(() => ({
+      adapterMode: this.adapter.mode,
+      account: this.adapter.getCurrentAccount()?.address ?? null,
+      driverType: this.activeDriver.driverType,
+      gatewayPrefix: this.activeDriver.gatewayPrefix,
+      isByosLive: this.activeDriver.isByosLive,
+    }));
   }
 
-  getActiveByosSettings(): UserByosStorageSettingsV1 | null {
-    return this.activeByos;
-  }
+  getActiveByosSettings(): UserByosStorageSettingsV1 | null { return this.activeByos; }
 
   async syncAccountContext(): Promise<SyncedAccountContext> {
     const ctx = await syncAccountSpaceContext(this.adapter, this.syncEngine);
-    this.activeByos = ctx.byos;
-    this.activeDriver = ctx.driver;
+    this.activeByos = ctx.byos; this.activeDriver = ctx.driver;
+    hubDiagnostics.record({ action: 'account.sync', ok: true, meta: { dotName: ctx.manifest?.dotName, items: ctx.manifest?.items.length ?? 0, restored: ctx.restoredFromChain, pending: ctx.pendingSync.pendingCount } });
     return ctx;
   }
 
-  async configureByosStorage(
-    settings: UserByosStorageSettingsV1
-  ): Promise<Result<UserByosStorageSettingsV1, AppError>> {
-    const valid = validateByosSettingsUrls(settings);
-    if (!valid.ok) return valid;
-    const saved = await this.syncEngine.saveByosSettings(settings);
-    if (!saved.ok) return saved;
-    this.activeByos = settings;
-    this.activeDriver = createDriverFromByosSettings(settings, settings.driverType, this.adapter);
-    this.syncEngine.setStorageDriver(this.activeDriver);
-    return ok(settings);
+  async configureByosStorage(settings: UserByosStorageSettingsV1): Promise<Result<UserByosStorageSettingsV1, AppError>> {
+    return hubDiagnostics.traceResult('storage.configure', async () => {
+      const valid = validateByosSettingsUrls(settings);
+      if (!valid.ok) return valid;
+      const saved = await this.syncEngine.saveByosSettings(settings);
+      if (!saved.ok) return saved;
+      this.activeByos = settings;
+      this.activeDriver = createDriverFromByosSettings(settings, settings.driverType, this.adapter);
+      this.syncEngine.setStorageDriver(this.activeDriver);
+      return ok(settings);
+    }, { driverType: settings.driverType, mode: settings.mode, gatewayPrefix: settings.publicGatewayPrefix });
   }
 
   async testByosConnection(settings: UserByosStorageSettingsV1): Promise<Result<{ readonly latencyMs: number; readonly mode: 'byos-live' | 'trial-mirror' }, AppError>> {
-    const valid = validateByosSettingsUrls(settings);
-    if (!valid.ok) return valid;
-    return createDriverFromByosSettings(settings, settings.driverType, this.adapter).testConnection();
+    return hubDiagnostics.traceResult('storage.test', async () => {
+      const valid = validateByosSettingsUrls(settings);
+      if (!valid.ok) return valid;
+      return createDriverFromByosSettings(settings, settings.driverType, this.adapter).testConnection();
+    }, { driverType: settings.driverType, mode: settings.mode });
   }
 
   async autoProvisionCloudflareR2(params: { readonly apiToken: string; readonly provisionerEndpoint: string; readonly bucketName?: string; readonly onProgress?: (step: string) => void }) {
-    const res = await executeR2AutoProvision({ adapter: this.adapter, syncEngine: this.syncEngine, ...params });
-    if (!res.ok) return res;
-    this.activeByos = res.value.provisioned.settings;
-    this.activeDriver = res.value.driver;
-    return ok({ provisioned: res.value.provisioned, latencyMs: res.value.latencyMs });
+    return hubDiagnostics.traceResult('storage.r2AutoProvision', async () => {
+      const res = await executeR2AutoProvision({ adapter: this.adapter, syncEngine: this.syncEngine, ...params });
+      if (!res.ok) return res;
+      this.activeByos = res.value.provisioned.settings;
+      this.activeDriver = res.value.driver;
+      return ok({ provisioned: res.value.provisioned, latencyMs: res.value.latencyMs });
+    }, { provisionerEndpoint: params.provisionerEndpoint, bucketName: params.bucketName });
   }
 
-  async migrateStorageBackend(
-    settings: UserByosStorageSettingsV1,
-    onProgress?: (step: string) => void
-  ): Promise<Result<StorageMigrationResult, AppError>> {
-    const res = await executeStorageMigration({
-      adapter: this.adapter,
-      syncEngine: this.syncEngine,
-      bindingService: this.bindingService,
-      settings,
-      ...(onProgress ? { onProgress } : {}),
-    });
-    if (!res.ok) return res;
-    this.activeByos = settings;
-    this.activeDriver = res.value.driver;
-    return ok(res.value.result);
+  async migrateStorageBackend(settings: UserByosStorageSettingsV1, onProgress?: (step: string) => void): Promise<Result<StorageMigrationResult, AppError>> {
+    return hubDiagnostics.traceResult('storage.migrate', async () => {
+      const res = await executeStorageMigration({
+        adapter: this.adapter, syncEngine: this.syncEngine, bindingService: this.bindingService,
+        settings, ...(onProgress ? { onProgress } : {}),
+      });
+      if (!res.ok) return res;
+      this.activeByos = settings; this.activeDriver = res.value.driver;
+      return ok(res.value.result);
+    }, { targetDriver: settings.driverType, targetGateway: settings.publicGatewayPrefix });
   }
 
   async bindSubnameAndActivateSpace(params: {
@@ -178,66 +184,35 @@ export class SocialHubController {
     return ok({ record: upgRes.value, snapshot: snapRes.value });
   }
 
-  uploadMediaAttachment(
-    name: string,
-    mimeType: string,
-    bytes: Uint8Array,
-    onProgress?: (percent: number, label: string) => void
-  ): Promise<Result<AttachmentRefV1, AppError>> {
+  uploadMediaAttachment(name: string, mimeType: string, bytes: Uint8Array, onProgress?: (percent: number, label: string) => void): Promise<Result<AttachmentRefV1, AppError>> {
     return this.syncEngine.uploadAttachment(name, mimeType, bytes, onProgress);
   }
-  publishArticleAndBroadcast(params: PublishArticleInput): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishArticleToSpace(this.adapter, this.syncEngine, this.bindingService, params);
-  }
-  publishBookNoteAndBroadcast(params: PublishBookNoteInput): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishBookNoteToSpace(this.adapter, this.syncEngine, this.bindingService, params);
-  }
-  publishBookListAndBroadcast(params: CreateBookListParams): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishBookListToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params);
-  }
-  publishMediaPostAndBroadcast(params: CreateMediaPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishMediaPostToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params);
-  }
-  publishShortPostAndBroadcast(params: CreateShortPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishShortPostToSpaceAndChain(this.adapter, this.syncEngine, params);
-  }
-  publishVideoPostAndBroadcast(params: CreateVideoPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
-    return publishVideoPostToSpaceAndChain(this.adapter, this.syncEngine, params);
-  }
-  batchImportMarkdownNotes(
-    notes: readonly MarkdownNoteImportInput[],
-    defaultVisibility?: ContentVisibility,
-    circleId?: string
-  ): Promise<Result<{ snapshot: PublishSnapshotResult; importedCount: number }, AppError>> {
+  publishArticleAndBroadcast(params: PublishArticleInput): Promise<Result<PublishSnapshotResult, AppError>> { return publishArticleToSpace(this.adapter, this.syncEngine, this.bindingService, params); }
+  publishBookNoteAndBroadcast(params: PublishBookNoteInput): Promise<Result<PublishSnapshotResult, AppError>> { return publishBookNoteToSpace(this.adapter, this.syncEngine, this.bindingService, params); }
+  publishBookListAndBroadcast(params: CreateBookListParams): Promise<Result<PublishSnapshotResult, AppError>> { return publishBookListToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params); }
+  publishMediaPostAndBroadcast(params: CreateMediaPostParams): Promise<Result<PublishSnapshotResult, AppError>> { return publishMediaPostToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params); }
+  publishShortPostAndBroadcast(params: CreateShortPostParams): Promise<Result<PublishSnapshotResult, AppError>> { return publishShortPostToSpaceAndChain(this.adapter, this.syncEngine, params); }
+  publishVideoPostAndBroadcast(params: CreateVideoPostParams): Promise<Result<PublishSnapshotResult, AppError>> { return publishVideoPostToSpaceAndChain(this.adapter, this.syncEngine, params); }
+  batchImportMarkdownNotes(notes: readonly MarkdownNoteImportInput[], defaultVisibility?: ContentVisibility, circleId?: string): Promise<Result<{ snapshot: PublishSnapshotResult; importedCount: number }, AppError>> {
     return batchImportMarkdownNotesAndSyncChain(this.adapter, this.syncEngine, this.bindingService, notes, defaultVisibility, circleId);
   }
-  setSpaceRedirectTarget(redirectTo: string): Promise<Result<PublishSnapshotResult, AppError>> {
-    return setSpaceRedirectAndSyncChain(this.syncEngine, this.bindingService, redirectTo);
-  }
-  syncCircleMembership(entry: CircleMembershipEntryV1): Promise<Result<PublishSnapshotResult | null, AppError>> {
-    return recordCircleMembershipInManifest(this.syncEngine, entry);
-  }
-  syncPocketCard(): Promise<Result<PocketCardValidationReceipt, AppError>> {
-    return generateAndSyncPocketCard(this.syncEngine);
-  }
-
-  getPendingChainSync(): Promise<PendingChainSyncStateV1> {
-    return loadPendingChainSync(this.syncEngine);
-  }
+  setSpaceRedirectTarget(redirectTo: string): Promise<Result<PublishSnapshotResult, AppError>> { return setSpaceRedirectAndSyncChain(this.syncEngine, this.bindingService, redirectTo); }
+  syncCircleMembership(entry: CircleMembershipEntryV1): Promise<Result<PublishSnapshotResult | null, AppError>> { return recordCircleMembershipInManifest(this.syncEngine, entry); }
+  syncPocketCard(): Promise<Result<PocketCardValidationReceipt, AppError>> { return generateAndSyncPocketCard(this.syncEngine); }
+  getPendingChainSync(): Promise<PendingChainSyncStateV1> { return loadPendingChainSync(this.syncEngine); }
   syncPendingChangesToChain(): Promise<Result<ChainSyncReceipt, AppError>> {
-    return syncPendingManifestToChain(this.syncEngine, this.bindingService);
+    return hubDiagnostics.traceResult('chain.syncPending', () => syncPendingManifestToChain(this.syncEngine, this.bindingService));
   }
 
   async deleteItemAndSyncChain(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {
-    const delRes = await this.syncEngine.deleteContentItem(itemId);
-    if (!delRes.ok) return delRes;
-    await recordPendingManifestChange(
-      this.syncEngine,
-      delRes.value.manifestUri,
-      delRes.value.manifest.profile.interests.slice(0, 4),
-      1
-    );
-    return delRes;
+    return hubDiagnostics.traceResult('content.delete', async () => {
+      const delRes = await this.syncEngine.deleteContentItem(itemId);
+      if (!delRes.ok) return delRes;
+      await recordPendingManifestChange(
+        this.syncEngine, delRes.value.manifestUri, delRes.value.manifest.profile.interests.slice(0, 4), 1
+      );
+      return delRes;
+    }, { itemId });
   }
 
   async openContentItem(entry: ContentIndexEntryV1): Promise<Result<ReadableContentDocument, AppError>> {
