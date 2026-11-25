@@ -80,3 +80,10 @@ export {
   syncPocketKnowledgeCard,
   type PocketCardValidationReceipt,
 } from './host-pocket-card.js';
+export {
+  clearGrantedRemoteOriginsCache,
+  ensureRemoteOriginPermission,
+  isRemoteOriginSessionGranted,
+  type RemoteOriginGrantReceipt,
+  type RemoteOriginGrantStatus,
+} from './host-remote-permission.js';

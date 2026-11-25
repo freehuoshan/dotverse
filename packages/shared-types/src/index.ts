@@ -58,6 +58,15 @@ export {
 } from './guards.js';
 
 export {
+  getStorageDriverCapabilities,
+  isPrivateOrUnsafeHostname,
+  validateDynamicExternalUrl,
+  type DynamicUrlGuardOptions,
+  type StorageDriverCapabilities,
+  type ValidatedDynamicOrigin,
+} from './dynamic-url-guard.js';
+
+export {
   FlightRecorder,
   redactSensitiveValue,
   type FlightEventLevel,

@@ -8,12 +8,15 @@ export type ErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'HOST_UNAVAILABLE'
   | 'UNAUTHORIZED_GATEWAY'
+  | 'PERMISSION_DENIED_BY_USER'
   | 'STORAGE_UPLOAD_FAILED'
   | 'STORAGE_FETCH_FAILED'
   | 'CONTRACT_CALL_FAILED'
   | 'SIGNATURE_REJECTED'
   | 'POP_REQUIRED'
-  | 'DECRYPTION_FAILED';
+  | 'DECRYPTION_FAILED'
+  | 'VERSION_CONFLICT'
+  | 'MIGRATION_BLOCKED';
 
 export interface AppError {
   readonly code: ErrorCode;
@@ -38,12 +41,20 @@ export function err<E = AppError>(error: E): Result<never, E> {
 export function appErr(
   code: ErrorCode,
   message: string,
-  cause?: unknown
+  cause?: unknown,
+  i18nKey?: string,
+  i18nParams?: Readonly<Record<string, string | number>>
 ): Result<never, AppError> {
-  if (cause !== undefined) {
-    return { ok: false, error: { code, message, cause } };
-  }
-  return { ok: false, error: { code, message } };
+  return {
+    ok: false,
+    error: {
+      code,
+      message,
+      ...(cause !== undefined ? { cause } : {}),
+      ...(i18nKey !== undefined ? { i18nKey } : {}),
+      ...(i18nParams !== undefined ? { i18nParams } : {}),
+    },
+  };
 }
 
 export function mapResult<T, U, E>(

@@ -24,6 +24,7 @@ import {
   utf8ToBytes,
 } from './dotns-utils.js';
 import { deriveAccountX25519Keypair, deriveRfc0024ProductAlias } from './host-individuality.js';
+import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { buildMockChainAdapter } from './mock-chain-adapter.js';
 import { populateMockEcosystemSeed } from './mock-seed.js';
 import type {
@@ -160,6 +161,11 @@ export class MockHostAdapter implements PolkadotProductAdapter {
       window.open(url, '_blank', 'noopener,noreferrer');
     }
     return ok(undefined);
+  }
+
+  async ensureRemoteOrigin(url: string): Promise<Result<void, AppError>> {
+    const res = await ensureRemoteOriginPermission(url, { isInsideHost: false });
+    return res.ok ? ok(undefined) : res;
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {

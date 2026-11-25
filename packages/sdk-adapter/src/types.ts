@@ -140,6 +140,7 @@ export interface PolkadotProductAdapter {
   deriveContextAlias(address: string, context: string): string;
   signMessage(message: string): Promise<Result<string, AppError>>;
   navigateTo(url: string): Promise<Result<void, AppError>>;
+  ensureRemoteOrigin?(url: string): Promise<Result<void, AppError>>;
   readonly localKv: LocalKvStoreAdapter;
   readonly statementStore: StatementStoreAdapter;
   readonly chain: DotnsChainAdapter;

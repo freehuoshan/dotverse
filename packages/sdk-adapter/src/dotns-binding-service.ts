@@ -1,7 +1,7 @@
 import {
   appErr,
   ok,
-  validateExternalGatewayUrl,
+  validateDynamicExternalUrl,
   type AppError,
   type Result,
   type SpaceRecordV1,
@@ -60,7 +60,7 @@ export class DotnsBindingService {
       return appErr('HOST_UNAVAILABLE', 'No active account session connected');
     }
 
-    const urlCheck = validateExternalGatewayUrl(input.manifestUri);
+    const urlCheck = validateDynamicExternalUrl(input.manifestUri);
     if (!urlCheck.ok) return urlCheck;
 
     const cleanLabel = input.subLabel.trim().toLowerCase();
@@ -95,7 +95,7 @@ export class DotnsBindingService {
   async publishSpaceSnapshot(
     input: PublishSpaceSnapshotInput
   ): Promise<Result<SpaceRecordV1, AppError>> {
-    const urlCheck = validateExternalGatewayUrl(input.manifestUri);
+    const urlCheck = validateDynamicExternalUrl(input.manifestUri);
     if (!urlCheck.ok) return urlCheck;
 
     const nodeRes = computeNamehash(input.dotName);
@@ -136,7 +136,7 @@ export class DotnsBindingService {
   async upgradeToStandaloneDot(
     input: UpgradeStandaloneDotInput
   ): Promise<Result<SpaceRecordV1, AppError>> {
-    const urlCheck = validateExternalGatewayUrl(input.newManifestUri);
+    const urlCheck = validateDynamicExternalUrl(input.newManifestUri);
     if (!urlCheck.ok) return urlCheck;
 
     const newNodeRes = computeNamehash(input.newDotName);

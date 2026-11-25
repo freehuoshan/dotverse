@@ -12,6 +12,7 @@ import {
   signMessageViaHostEntropyOrSigner,
 } from './host-individuality.js';
 import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost } from './host-kv-wrapper.js';
+import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { HostReviveClient } from './host-revive-client.js';
 import { HostStatementAdapter } from './host-statement-adapter.js';
 import { MockHostAdapter } from './mock-host-adapter.js';
@@ -223,6 +224,13 @@ export class HostSdkAdapter implements PolkadotProductAdapter {
 
   async navigateTo(url: string): Promise<Result<void, AppError>> {
     return navigateViaHost(url, this.isInsideHostContainer());
+  }
+
+  async ensureRemoteOrigin(url: string): Promise<Result<void, AppError>> {
+    const res = await ensureRemoteOriginPermission(url, {
+      isInsideHost: this.isInsideHostContainer(),
+    });
+    return res.ok ? ok(undefined) : res;
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {
