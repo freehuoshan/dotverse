@@ -33,6 +33,7 @@
 5. **[docs/DATA_SCHEMAS.md](./docs/DATA_SCHEMAS.md)**（锁定的数据结构、512B 守卫、8KB 体验上限、BYOS 配置与合约接口）
 6. **[docs/CODING_STANDARDS.md](./docs/CODING_STANDARDS.md)**（Monorepo 目录结构、单向依赖边界、300 行上限与 `Result<T, E>` 规范）
 7. **[docs/ROADMAP.md](./docs/ROADMAP.md)**（已完成基线与三阶段核心演进路线、验收门禁命令）
+8. **[docs/v2-design/README.md](./docs/v2-design/README.md)**（**V2.0 渐进式主权演进设计包：** ADR-006~010、协议/验签、5×5 跨存储迁移矩阵、26 项故障评审、防碎片化边界、验证任务书与实测台账 — 任何 V2 开发前必读）
 
 ---
 
