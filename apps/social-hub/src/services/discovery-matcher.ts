@@ -2,7 +2,6 @@ import {
   ok,
   validateDynamicExternalUrl,
   validateSpaceManifestV1,
-  verifySpaceManifestSignature,
   type AgentDiscoveryFeedV1,
   type AppError,
   type Result,
@@ -13,6 +12,7 @@ import {
   CANONICAL_HUB_DOMAIN,
   isRemoteOriginSessionGranted,
   matchesInterestsBloom,
+  verifyManifestV2,
   type PolkadotProductAdapter,
 } from '@research/sdk-adapter';
 import type { ExternalContentStorageDriver } from '@research/storage-drivers';
@@ -192,7 +192,7 @@ export async function matchAndDiscoverSpaces(
         if (!hay.includes(queryLower)) continue;
       }
 
-      const signatureValid = verifySpaceManifestSignature(manifest).ok;
+      const signatureValid = verifyManifestV2(manifest).ok;
       const matchScore =
         matchedTags.length * 25 +
         (rec.popVerified ? 20 : 0) +

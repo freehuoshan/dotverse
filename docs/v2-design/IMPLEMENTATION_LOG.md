@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
 | **Phase 2A**（动态外域权限 + 流式大视频续传） | ✅ **代码与自动验收全绿** | `T-01` ✅ / `T-02` ✅ / `T-03` ✅ | `v1.9.0` | 本地 `VAT-01`/`02`/`04`/`05` 全绿；真机 `V-01`~`V-04`/`V-06`/`V-07` 待推链或本机实测登记 |
-| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ⚪ 未开始 | `T-04` ⬜ / `T-05` ⬜ / `T-06` ⬜ | `v1.10.0` | 前置实测：`V-05` |
-| **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ⚪ 未开始 | `T-07` ⬜ / `T-08` ⬜ | `v1.11.0` | 依赖 2A + 2B |
+| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **代码与自动验收全绿** | `T-04` ✅ / `T-05` ✅ / `T-06` ✅ | `v1.10.0` | `VAT-06`/`07`/`08` 全绿（含独立 CLI `scripts/verify-backup.mjs` 实跑）；`V-05` 真机耗时待推链测 |
+| **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **代码与自动验收全绿** | `T-07` ✅ / `T-08` ✅ | `v1.11.0` | `VAT-09`~`VAT-13` 全绿（含 60 步多账号/多存储状态机混沌验收） |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
 
 ---
@@ -62,6 +62,23 @@
 * **本地自动门禁：** `npm run verify:local` 全绿（73/73 单元+混沌测试通过）、全仓 `<= 300` 行（`ALL_SOURCE_FILES_UNDER_300_LINES_OK`）、零越层 SDK 导入（`SDK_BOUNDARY_OK`）、中英双语词典键编译期 100% 对齐。
 * **真机宿主实测证据：** 本轮尚未推送至 `dotversehub30.dot` 做真实 Desktop/Android 弹窗与 50MiB 真视频续传实测（`V-01`~`V-04`、`V-06`、`V-07` 保持「待实测」，将在 Phase 2B/2C 完成或随 `v1.9.0` 推送后逐项真机复验登记）。
 * **残留局限：** 发现广场自定义域卡片已落地“零弹窗延迟授权”；`AbortMultipartUpload` 与断点续传已在完整 mock S3 协议测试中通过，真实 Cloudflare R2 `204` 响应待 `V-04` 真桶实测确认。
+
+---
+
+### Round 2（2026-11-25 — Phase 2B & 2C `T-04` ~ `T-08`：JCS 真验签 + 冲突保护 + 独立离线校验器 + 5×5 迁移预检与 60 步混沌门禁）
+* **涉及范围：** `T-04` / `T-05` / `T-06` / `T-07` / `T-08`；自动验收 `VAT-06`、`VAT-07`、`VAT-08`、`VAT-09`、`VAT-10`、`VAT-11`、`VAT-12`、`VAT-13`
+* **新增/修改文件（全部 `<= 299` 行）：**
+  * `packages/shared-types/src/canonical-json.ts`（90 行，RFC 8785 受限 JCS `canonicalizeJson`、域分隔 `buildDomainSigningInput`、`buildManifestStateDigestInput`）
+  * `packages/shared-types/src/schemas.ts`、`src/index.ts`（向后兼容扩展 `manifestSeq`/`stateDigest`/`signatureSpec`/`signerPublicKey`/`recoveryPublicKey`）
+  * `packages/shared-types/test/fixtures/v2-protocol-vectors.json`（固定跨实现协议测试向量）
+  * `packages/sdk-adapter/src/manifest-crypto.ts`（153 行，`computeManifestStateDigest`、`signManifestV2Ed25519`、`prepareManifestV2ForSr25519`、`verifyManifestV2` 严格 Ed25519 / `<Bytes>` SR25519 双算法真验签 + `legacy-v1` 平滑兼容）
+  * `packages/storage-drivers/src/manifest-conflict.ts`（131 行，单调 `recordKnownManifestSeq`、防回滚 `checkManifestFreshness`、3s 超时多设备冲突检测 `detectRemoteManifestConflict` 与无损合并 `mergeConflictingManifests`）
+  * `packages/storage-drivers/src/migration-planner.ts`（175 行，5×5 迁移前置预检 `planSpaceStorageMigration` 与 `assertMigrationPlanReady`）、`byos-migration.ts`、`byos-media-migration.ts`、`local-first-engine.ts`（单调 `manifestSeq` + `stateDigest` 自动填充）
+  * `scripts/verify-backup.mjs`（140 行，零外部依赖 Node 独立离线备份验证 CLI，校验结构 + `stateDigest` + Ed25519 真签名 + 逐篇正文 SHA-256）
+  * `apps/social-hub/src/services/discovery-matcher.ts`（升级为 `verifyManifestV2`）、`services/migration-ui-ops.ts`、`components/MigrationPreflightModal.tsx`（105 行）
+  * 新增测试：`packages/sdk-adapter/test/v2-phase2b-crypto-and-vectors.test.ts`、`packages/storage-drivers/test/v2-phase2bc-conflict-migration-chaos.test.ts`（含真实调用 `scripts/verify-backup.mjs` 与 60 步多账号/多存储状态机混沌测试）
+* **本地自动门禁：** `npm run verify:local` 全绿（**78/78** 单元+混沌+跨实现向量+CLI 离线校验测试通过）、全仓 `<= 300` 行、零越层 SDK 导入。
+* **真机宿主实测证据：** `appVersion` 已递增至 `[1, 9, 0]`，待推送至 `dotversehub30.dot` 后统一执行本机 Polkadot Desktop 深度巡检与 `V-01`~`V-07` 真机复验登记。
 
 ---
 
