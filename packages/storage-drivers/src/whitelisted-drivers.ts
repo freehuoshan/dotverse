@@ -1,14 +1,22 @@
 import {
   ONCHAIN_TRIAL_BLOB_MAX_BYTES,
   appErr,
+  getStorageDriverCapabilities,
   ok,
-  validateExternalGatewayUrl,
+  validateDynamicExternalUrl,
   type AppError,
   type Result,
+  type StorageDriverCapabilities,
   type StorageDriverType,
 } from '@research/shared-types';
 import { sha256, bytesToHex } from '@research/sdk-adapter';
-import { computeContentSha256, populateGatewaySeedMap } from './gateway-seed.js';
+import {
+  computeContentSha256,
+  ensureGatewaySeeded,
+  readPersistentGatewayCache,
+  removePersistentGatewayCache,
+  writePersistentGatewayCache,
+} from './gateway-seed.js';
 import {
   deleteUriOverByosHttp,
   uploadBlobOverByosHttp,
@@ -17,6 +25,13 @@ import {
 } from './byos-http-transport.js';
 import type { BlobUploadProgressCallback } from './r2-multipart-upload.js';
 import { probeByosDriverConnection } from './byos-connection-probe.js';
+import {
+  buildUploadCheckpointKey,
+  getBlobSourceSize,
+  streamSha256Blob,
+  type BlobSource,
+  type UploadCheckpointStore,
+} from './resumable-upload.js';
 
 export { computeContentSha256, type BlobUploadProgressCallback, type RemoteDeleteOutcome };
 
@@ -40,6 +55,11 @@ export interface GatewayCredentialsConfig {
   readonly enableNetworkHttp?: boolean;
   /** Strictly capped (<= 8KB) zero-config fallback for text trials only; NEVER used when BYOS is active. */
   readonly onChainMirror?: OnChainContentMirror;
+  /** V2.0 dynamic remote origin permission hook (ADR-006). */
+  readonly ensureRemoteOrigin?: (url: string) => Promise<Result<void, AppError>>;
+  /** V2.0 account-scoped resumable upload checkpoint store (ADR-007). */
+  readonly checkpointStore?: UploadCheckpointStore;
+  readonly accountAddress?: string;
 }
 
 export interface PutJsonOptions {
@@ -47,53 +67,33 @@ export interface PutJsonOptions {
   readonly existingUri?: string;
 }
 
+export interface PutBlobOptions {
+  readonly signal?: AbortSignal;
+}
+
 export interface ExternalContentStorageDriver {
   readonly driverType: StorageDriverType;
   readonly gatewayPrefix: string;
   readonly isByosLive: boolean;
+  readonly capabilities: StorageDriverCapabilities;
   putJson<T>(pathHint: string, payload: T, options?: PutJsonOptions): Promise<Result<StoredObjectReceipt, AppError>>;
-  putBlob(fileName: string, mimeType: string, bytes: Uint8Array, onProgress?: BlobUploadProgressCallback): Promise<Result<StoredObjectReceipt, AppError>>;
+  putBlob(
+    fileName: string,
+    mimeType: string,
+    source: BlobSource,
+    onProgress?: BlobUploadProgressCallback,
+    options?: PutBlobOptions
+  ): Promise<Result<StoredObjectReceipt, AppError>>;
   getJson<T>(uri: string, expectedHash?: string): Promise<Result<T, AppError>>;
   deleteUri?(uri: string): Promise<Result<RemoteDeleteOutcome, AppError>>;
   testConnection(): Promise<Result<{ readonly latencyMs: number; readonly mode: 'byos-live' | 'trial-mirror' }, AppError>>;
-}
-
-const LOCAL_GATEWAY_CACHE_PREFIX = 'dotverse:gateway-obj:';
-const GLOBAL_GATEWAY_STORAGE = new Map<string, string>();
-let seeded = false;
-
-function readPersistentGatewayCache(uri: string): string | null {
-  const fromMem = GLOBAL_GATEWAY_STORAGE.get(uri);
-  if (fromMem !== undefined) return fromMem;
-  try {
-    if (typeof globalThis.localStorage !== 'undefined') {
-      const fromLs = globalThis.localStorage.getItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${uri}`);
-      if (fromLs !== null) {
-        GLOBAL_GATEWAY_STORAGE.set(uri, fromLs);
-        return fromLs;
-      }
-    }
-  } catch {
-    // Ignore sandbox storage restrictions
-  }
-  return null;
-}
-
-function writePersistentGatewayCache(uri: string, serialized: string): void {
-  GLOBAL_GATEWAY_STORAGE.set(uri, serialized);
-  try {
-    if (typeof globalThis.localStorage !== 'undefined') {
-      globalThis.localStorage.setItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${uri}`, serialized);
-    }
-  } catch {
-    // Ignore quota restrictions
-  }
 }
 
 export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
   readonly driverType: StorageDriverType;
   readonly gatewayPrefix: string;
   readonly isByosLive: boolean;
+  readonly capabilities: StorageDriverCapabilities;
   private readonly credentials: GatewayCredentialsConfig | undefined;
 
   constructor(driverType: StorageDriverType, gatewayPrefix: string, credentials?: GatewayCredentialsConfig) {
@@ -104,10 +104,20 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
         : gatewayPrefix.endsWith('/') ? gatewayPrefix : `${gatewayPrefix}/`;
     this.credentials = credentials;
     this.isByosLive = Boolean(credentials?.enableNetworkHttp);
-    if (!seeded) {
-      seeded = true;
-      populateGatewaySeedMap(GLOBAL_GATEWAY_STORAGE);
+    this.capabilities = getStorageDriverCapabilities(driverType, this.isByosLive, this.gatewayPrefix);
+    ensureGatewaySeeded();
+  }
+
+  private async ensureOriginAllowed(url: string): Promise<Result<void, AppError>> {
+    const check = validateDynamicExternalUrl(url);
+    if (!check.ok) return check;
+    if (!check.value.isStaticWhitelisted) {
+      if (!this.credentials?.ensureRemoteOrigin) {
+        return appErr('UNAUTHORIZED_GATEWAY', `Gateway URL is outside the static whitelist: ${url}`);
+      }
+      return this.credentials.ensureRemoteOrigin(url);
     }
+    return ok(undefined);
   }
 
   private buildHttpConfig() {
@@ -122,7 +132,7 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
   }
 
   async putJson<T>(pathHint: string, payload: T, options?: PutJsonOptions): Promise<Result<StoredObjectReceipt, AppError>> {
-    const prefixCheck = validateExternalGatewayUrl(this.gatewayPrefix);
+    const prefixCheck = await this.ensureOriginAllowed(this.gatewayPrefix);
     if (!prefixCheck.ok) return prefixCheck;
 
     const serialized = JSON.stringify(payload);
@@ -133,29 +143,16 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
     const shortId = contentHash.slice(7, 27);
     const cleanHint = pathHint.replace(/^\/+/, '').replace(/[^a-zA-Z0-9._/-]/g, '-');
     const reuseR2Key =
-      this.driverType === 'r2' &&
-      Boolean(options?.existingUri) &&
-      options!.existingUri!.startsWith(this.gatewayPrefix);
-    const objectKey = reuseR2Key
-      ? options!.existingUri!.slice(this.gatewayPrefix.length)
-      : `${shortId}-${cleanHint}`;
+      this.driverType === 'r2' && Boolean(options?.existingUri) && options!.existingUri!.startsWith(this.gatewayPrefix);
+    const objectKey = reuseR2Key ? options!.existingUri!.slice(this.gatewayPrefix.length) : `${shortId}-${cleanHint}`;
     const defaultUri =
-      this.driverType === 'gdrive'
-        ? `${this.gatewayPrefix}?key=${encodeURIComponent(objectKey)}`
-        : `${this.gatewayPrefix}${objectKey}`;
+      this.driverType === 'gdrive' ? `${this.gatewayPrefix}?key=${encodeURIComponent(objectKey)}` : `${this.gatewayPrefix}${objectKey}`;
 
-    const uriCheck = validateExternalGatewayUrl(defaultUri);
+    const uriCheck = validateDynamicExternalUrl(defaultUri);
     if (!uriCheck.ok) return uriCheck;
 
     if (this.isByosLive) {
-      const httpRes = await uploadJsonOverByosHttp(
-        this.buildHttpConfig(),
-        objectKey,
-        serialized,
-        payload,
-        defaultUri,
-        options?.existingUri
-      );
+      const httpRes = await uploadJsonOverByosHttp(this.buildHttpConfig(), objectKey, serialized, payload, defaultUri, options?.existingUri);
       if (!httpRes.ok) return httpRes;
       writePersistentGatewayCache(httpRes.value, serialized);
       return ok({ uri: httpRes.value, contentHash, byteLength, storageBackend: 'byos-http' });
@@ -179,41 +176,55 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
   async putBlob(
     fileName: string,
     mimeType: string,
-    bytes: Uint8Array,
-    onProgress?: BlobUploadProgressCallback
+    source: BlobSource,
+    onProgress?: BlobUploadProgressCallback,
+    options?: PutBlobOptions
   ): Promise<Result<StoredObjectReceipt, AppError>> {
-    const prefixCheck = validateExternalGatewayUrl(this.gatewayPrefix);
+    const prefixCheck = await this.ensureOriginAllowed(this.gatewayPrefix);
     if (!prefixCheck.ok) return prefixCheck;
     if (!this.isByosLive) {
       return appErr('STORAGE_UPLOAD_FAILED', '图片、视频与附件严禁写入区块链！请先在「我的空间 → 存储主权」配置你自己的外部存储。');
     }
-    if (bytes.byteLength === 0) {
-      return appErr('INVALID_SCHEMA', '不能上传 0 字节的空文件');
-    }
-    const digestHex = bytesToHex(sha256(bytes));
+    const totalBytes = getBlobSourceSize(source);
+    if (totalBytes === 0) return appErr('INVALID_SCHEMA', '不能上传 0 字节的空文件');
+
+    const digestHex =
+      source instanceof Uint8Array && totalBytes <= 4 * 1024 * 1024
+        ? bytesToHex(sha256(source))
+        : await streamSha256Blob(source, {
+            ...(options?.signal ? { signal: options.signal } : {}),
+            onProgress: (done, total) => {
+              const pct = total > 0 ? Math.min(4, Math.max(1, Math.round((done / total) * 4))) : 1;
+              onProgress?.(pct, `正在校验文件指纹 (${Math.round((done / Math.max(1, total)) * 100)}%)...`);
+            },
+          });
     const contentHash = `sha256:0x${digestHex}`;
     const cleanName = fileName.replace(/[^a-zA-Z0-9._-]/g, '-');
     const objectKey = `media/${digestHex.slice(0, 20)}-${cleanName}`;
+    const checkpointKey = this.credentials?.checkpointStore
+      ? buildUploadCheckpointKey(this.credentials.accountAddress ?? '', this.gatewayPrefix, digestHex, totalBytes)
+      : undefined;
     const httpRes = await uploadBlobOverByosHttp(
-      this.buildHttpConfig(),
-      objectKey, cleanName, mimeType, bytes, onProgress
+      this.buildHttpConfig(), objectKey, cleanName, mimeType, source, onProgress,
+      {
+        fileHashHex: digestHex,
+        ...(this.credentials?.checkpointStore ? { checkpointStore: this.credentials.checkpointStore } : {}),
+        ...(checkpointKey ? { checkpointKey } : {}),
+        ...(options?.signal ? { signal: options.signal } : {}),
+      }
     );
     if (!httpRes.ok) return httpRes;
-    return ok({ uri: httpRes.value, contentHash, byteLength: bytes.byteLength, storageBackend: 'byos-http' });
+    return ok({ uri: httpRes.value, contentHash, byteLength: totalBytes, storageBackend: 'byos-http' });
   }
 
   async getJson<T>(uri: string, expectedHash?: string): Promise<Result<T, AppError>> {
     const cleanUri = uri.trim();
-    const uriCheck = validateExternalGatewayUrl(cleanUri);
+    const uriCheck = await this.ensureOriginAllowed(cleanUri);
     if (!uriCheck.ok) return uriCheck;
 
     const cached = readPersistentGatewayCache(cleanUri);
     if (cached !== null && (!expectedHash || computeContentSha256(cached) === expectedHash)) {
-      try {
-        return ok(JSON.parse(cached) as T);
-      } catch (cause) {
-        return appErr('INVALID_SCHEMA', `Invalid JSON at URI: ${cleanUri}`, cause);
-      }
+      try { return ok(JSON.parse(cached) as T); } catch (cause) { return appErr('INVALID_SCHEMA', `Invalid JSON at URI: ${cleanUri}`, cause); }
     }
 
     const isPlaceholderTrialUri =
@@ -226,22 +237,16 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
       try {
         const timeoutMs = cleanUri.includes('script.google.com') ? 8000 : 4500;
         const resp = await globalThis.fetch(cleanUri, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          redirect: 'follow',
+          method: 'GET', headers: { Accept: 'application/json' }, redirect: 'follow',
           ...(expectedHash ? { cache: 'no-store' as RequestCache } : {}),
-          ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-            ? { signal: AbortSignal.timeout(timeoutMs) }
-            : {}),
+          ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
         });
         if (resp.ok) {
           const text = await resp.text();
           writePersistentGatewayCache(cleanUri, text);
           return ok(JSON.parse(text) as T);
         }
-      } catch {
-        // Fall back to legacy on-chain mirror if present
-      }
+      } catch { /* Fall back to legacy on-chain mirror if present */ }
     }
 
     if (this.credentials?.onChainMirror) {
@@ -256,17 +261,12 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
       }
     }
 
-    return appErr('STORAGE_FETCH_FAILED', `Content not found at whitelisted URI: ${cleanUri}`);
+    return appErr('STORAGE_FETCH_FAILED', `Content not found at URI: ${cleanUri}`);
   }
 
   async deleteUri(uri: string): Promise<Result<RemoteDeleteOutcome, AppError>> {
     const cleanUri = uri.trim();
-    GLOBAL_GATEWAY_STORAGE.delete(cleanUri);
-    try {
-      if (typeof globalThis.localStorage !== 'undefined') {
-        globalThis.localStorage.removeItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${cleanUri}`);
-      }
-    } catch { /* ignore sandbox restrictions */ }
+    removePersistentGatewayCache(cleanUri);
     if (!this.isByosLive) return ok({ deleted: false });
     return deleteUriOverByosHttp(this.buildHttpConfig(), cleanUri);
   }

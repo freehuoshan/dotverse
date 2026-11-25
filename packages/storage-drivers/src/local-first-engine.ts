@@ -17,15 +17,11 @@ import {
 import type { PolkadotProductAdapter } from '@research/sdk-adapter';
 import { encryptForCircle, type CircleRecipientInput } from './circle-crypto.js';
 import type { ExternalContentStorageDriver } from './whitelisted-drivers.js';
+import type { BlobSource } from './resumable-upload.js';
 import { migrateSpaceStorage, type StorageMigrationResult } from './byos-migration.js';
 import { executePlannedRemoteCleanup, planDeletedItemRemoteCleanup } from './remote-cleanup.js';
 import { canOverwriteUriInPlace, uriBelongsToGateway } from './storage-audit.js';
-import {
-  AccountScopedLocalRepo,
-  type EditorDraftV1,
-  type LocalBackupBundleV1,
-  type PendingChainSyncStateV1,
-} from './local-kv-store.js';
+import { AccountScopedLocalRepo, type EditorDraftV1, type LocalBackupBundleV1, type PendingChainSyncStateV1 } from './local-kv-store.js';
 
 export type { EditorDraftV1, LocalBackupBundleV1, PendingChainSyncStateV1 };
 
@@ -129,9 +125,13 @@ export class LocalFirstSyncEngine {
   }
 
   async uploadAttachment(
-    name: string, mimeType: string, bytes: Uint8Array, onProgress?: (percent: number, label: string) => void
+    name: string,
+    mimeType: string,
+    source: BlobSource,
+    onProgress?: (percent: number, label: string) => void,
+    signal?: AbortSignal
   ): Promise<Result<AttachmentRefV1, AppError>> {
-    const res = await this.driver.putBlob(name, mimeType, bytes, onProgress);
+    const res = await this.driver.putBlob(name, mimeType, source, onProgress, signal ? { signal } : undefined);
     if (!res.ok) return res;
     return ok({ name, mimeType, sizeBytes: res.value.byteLength, contentHash: res.value.contentHash, uri: res.value.uri });
   }

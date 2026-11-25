@@ -1,10 +1,16 @@
 import {
-  appErr, ok, validateExternalGatewayUrl, type AppError, type Result, type StorageDriverType,
+  appErr, ok, validateDynamicExternalUrl, type AppError, type Result, type StorageDriverType,
 } from '@research/shared-types';
 import { deleteUriFromGoogleDrive, uploadBlobToGoogleDrive, uploadJsonToGoogleDrive } from './gdrive-http-transport.js';
 import { R2_MULTIPART_THRESHOLD_BYTES, uploadBlobMultipartToR2, type BlobUploadProgressCallback } from './r2-multipart-upload.js';
 import { deleteObjectFromR2S3, putObjectToR2S3, type R2S3Credentials } from './r2-s3-sigv4.js';
 import { uploadBlobMultipartToR2S3 } from './r2-s3-multipart.js';
+import {
+  getBlobSourceSize,
+  readBlobSourceSlice,
+  type BlobSource,
+  type UploadCheckpointStore,
+} from './resumable-upload.js';
 
 export interface ByosHttpConfig {
   readonly driverType: StorageDriverType;
@@ -13,6 +19,13 @@ export interface ByosHttpConfig {
   readonly authorizationToken?: string;
   readonly r2AccessKeyId?: string;
   readonly r2SecretAccessKey?: string;
+}
+
+export interface BlobUploadControlOptions {
+  readonly fileHashHex?: string;
+  readonly checkpointStore?: UploadCheckpointStore;
+  readonly checkpointKey?: string;
+  readonly signal?: AbortSignal;
 }
 
 function timeoutSignal(ms: number): { readonly signal: AbortSignal } | Record<string, never> {
@@ -78,7 +91,7 @@ export async function uploadJsonOverByosHttp(
 
   if (cfg.driverType === 'ipfs') {
     const endpoint = cfg.uploadEndpoint || 'https://api.pinata.cloud/pinning/pinJSONToIPFS';
-    const check = validateExternalGatewayUrl(endpoint);
+    const check = validateDynamicExternalUrl(endpoint);
     if (!check.ok) return check;
     try {
       const resp = await globalThis.fetch(endpoint, {
@@ -91,7 +104,7 @@ export async function uploadJsonOverByosHttp(
         return appErr('STORAGE_UPLOAD_FAILED', `Pinata IPFS 上传失败 (HTTP ${resp.status})`);
       }
       const resolved = await extractUriFromResponse(resp, cfg.gatewayPrefix, fallbackUri);
-      const valid = validateExternalGatewayUrl(resolved);
+      const valid = validateDynamicExternalUrl(resolved);
       return valid.ok ? ok(resolved) : valid;
     } catch (cause) {
       return appErr('STORAGE_UPLOAD_FAILED', `Pinata IPFS 上传网络异常: ${endpoint}`, cause);
@@ -99,7 +112,7 @@ export async function uploadJsonOverByosHttp(
   }
 
   const uploadTarget = resolveHttpTarget(cfg.uploadEndpoint, objectKey, fallbackUri);
-  const check = validateExternalGatewayUrl(uploadTarget);
+  const check = validateDynamicExternalUrl(uploadTarget);
   if (!check.ok) return check;
   try {
     const method = uploadTarget.includes('uploader.irys.xyz') ? 'POST' : 'PUT';
@@ -113,7 +126,7 @@ export async function uploadJsonOverByosHttp(
       return appErr('STORAGE_UPLOAD_FAILED', `Gateway HTTP ${method} returned ${resp.status}`);
     }
     const resolved = await extractUriFromResponse(resp, cfg.gatewayPrefix, fallbackUri);
-    const valid = validateExternalGatewayUrl(resolved);
+    const valid = validateDynamicExternalUrl(resolved);
     return valid.ok ? ok(resolved) : valid;
   } catch (cause) {
     return appErr('STORAGE_UPLOAD_FAILED', `Failed HTTP upload to ${uploadTarget}`, cause);
@@ -125,12 +138,36 @@ export async function uploadBlobOverByosHttp(
   objectKey: string,
   cleanName: string,
   mimeType: string,
-  bytes: Uint8Array,
-  onProgress?: BlobUploadProgressCallback
+  source: BlobSource,
+  onProgress?: BlobUploadProgressCallback,
+  ctrl?: BlobUploadControlOptions
 ): Promise<Result<string, AppError>> {
   if (typeof globalThis.fetch !== 'function') {
     return appErr('STORAGE_UPLOAD_FAILED', '当前运行环境不支持外部 HTTP 上传');
   }
+  const totalBytes = getBlobSourceSize(source);
+  const fallbackUri = `${cfg.gatewayPrefix}${objectKey}`;
+  const s3Creds = resolveR2S3Creds(cfg);
+  if (s3Creds) {
+    if (totalBytes > R2_MULTIPART_THRESHOLD_BYTES) {
+      return uploadBlobMultipartToR2S3({
+        creds: s3Creds, objectKey, mimeType, source, publicUri: fallbackUri,
+        ...(onProgress ? { onProgress } : {}),
+        ...(ctrl?.fileHashHex ? { fileHashHex: ctrl.fileHashHex } : {}),
+        ...(ctrl?.checkpointStore ? { checkpointStore: ctrl.checkpointStore } : {}),
+        ...(ctrl?.checkpointKey ? { checkpointKey: ctrl.checkpointKey } : {}),
+        ...(ctrl?.signal ? { signal: ctrl.signal } : {}),
+      });
+    }
+    onProgress?.(20, '正在直传文件至自有存储...');
+    const putRes = await putObjectToR2S3({
+      creds: s3Creds, objectKey, body: source, contentType: mimeType || 'application/octet-stream', publicUri: fallbackUri,
+    });
+    if (putRes.ok) onProgress?.(100, '上传完成！');
+    return putRes;
+  }
+
+  const bytes = source instanceof Uint8Array ? source : await readBlobSourceSlice(source, 0, totalBytes);
   if (cfg.driverType === 'gdrive') {
     return uploadBlobToGoogleDrive(cfg, objectKey, cleanName, mimeType, bytes);
   }
@@ -142,7 +179,7 @@ export async function uploadBlobOverByosHttp(
     const endpoint = rawEp
       ? rawEp.replace(/\/pinJSONToIPFS$/i, '/pinFileToIPFS')
       : 'https://api.pinata.cloud/pinning/pinFileToIPFS';
-    const check = validateExternalGatewayUrl(endpoint);
+    const check = validateDynamicExternalUrl(endpoint);
     if (!check.ok) return check;
     try {
       const form = new FormData();
@@ -156,39 +193,19 @@ export async function uploadBlobOverByosHttp(
         return appErr('STORAGE_UPLOAD_FAILED', `Pinata 文件上传失败 (HTTP ${resp.status})`);
       }
       const resolved = await extractUriFromResponse(resp, cfg.gatewayPrefix, '');
-      const valid = validateExternalGatewayUrl(resolved);
+      const valid = validateDynamicExternalUrl(resolved);
       return valid.ok ? ok(resolved) : valid;
     } catch (cause) {
       return appErr('STORAGE_UPLOAD_FAILED', 'IPFS 媒体上传网络失败', cause);
     }
   }
 
-  const fallbackUri = `${cfg.gatewayPrefix}${objectKey}`;
-  const s3Creds = resolveR2S3Creds(cfg);
-  if (s3Creds) {
-    if (bytes.byteLength > R2_MULTIPART_THRESHOLD_BYTES) {
-      return uploadBlobMultipartToR2S3({
-        creds: s3Creds, objectKey, mimeType, bytes, publicUri: fallbackUri, ...(onProgress ? { onProgress } : {}),
-      });
-    }
-    onProgress?.(20, '正在直传文件至自有存储...');
-    const putRes = await putObjectToR2S3({
-      creds: s3Creds, objectKey, body: copy, contentType: mimeType || 'application/octet-stream', publicUri: fallbackUri,
-    });
-    if (putRes.ok) onProgress?.(100, '上传完成！');
-    return putRes;
-  }
   const target = resolveHttpTarget(cfg.uploadEndpoint, objectKey, fallbackUri);
-  const check = validateExternalGatewayUrl(target);
+  const check = validateDynamicExternalUrl(target);
   if (!check.ok) return check;
   if (cfg.driverType === 'r2' && bytes.byteLength > R2_MULTIPART_THRESHOLD_BYTES) {
     const mpRes = await uploadBlobMultipartToR2({
-      cfg,
-      targetUrl: target,
-      mimeType,
-      bytes,
-      fallbackUri,
-      ...(onProgress ? { onProgress } : {}),
+      cfg, targetUrl: target, mimeType, bytes, fallbackUri, ...(onProgress ? { onProgress } : {}),
     });
     if (!mpRes.ok) return mpRes;
     if (mpRes.value.usedMultipart) return ok(mpRes.value.uri);
@@ -204,7 +221,7 @@ export async function uploadBlobOverByosHttp(
       return appErr('STORAGE_UPLOAD_FAILED', `自有存储文件上传失败 (HTTP ${resp.status})`);
     }
     const resolved = await extractUriFromResponse(resp, cfg.gatewayPrefix, fallbackUri);
-    const valid = validateExternalGatewayUrl(resolved);
+    const valid = validateDynamicExternalUrl(resolved);
     if (valid.ok) onProgress?.(100, '上传完成！');
     return valid.ok ? ok(resolved) : valid;
   } catch (cause) {
@@ -252,36 +269,27 @@ export async function deleteUriOverByosHttp(
     const cid = extractIpfsCidFromUri(cleanUri);
     if (!cid) return ok({ deleted: false, note: '非标准 IPFS CID，跳过远端 unpin' });
     const endpoint = `https://api.pinata.cloud/pinning/unpin/${cid}`;
-    const check = validateExternalGatewayUrl(endpoint);
+    const check = validateDynamicExternalUrl(endpoint);
     if (!check.ok) return ok({ deleted: false, note: check.error.message });
     try {
       const resp = await globalThis.fetch(endpoint, { method: 'DELETE', headers });
       if (resp.ok || resp.status === 404) return ok({ deleted: true });
-      if (resp.status === 401 || resp.status === 403) {
-        return ok({ deleted: false, note: `Pinata JWT 未开启 unpin 权限 (HTTP ${resp.status})，如需自动释放空间请在 Pinata 后台勾选 unpin 权限` });
-      }
+      if (resp.status === 401 || resp.status === 403) return ok({ deleted: false, note: `Pinata JWT 未开启 unpin 权限 (HTTP ${resp.status})` });
       return ok({ deleted: false, note: `Pinata unpin 返回 HTTP ${resp.status}` });
-    } catch {
-      return ok({ deleted: false, note: 'Pinata unpin 网络异常，本地与目录已移除' });
-    }
+    } catch { return ok({ deleted: false, note: 'Pinata unpin 网络异常，本地与目录已移除' }); }
   }
 
-  // Cloudflare R2 (Direct S3 SigV4 or Worker) DELETE
   const normalizedPrefix = cfg.gatewayPrefix.endsWith('/') ? cfg.gatewayPrefix : `${cfg.gatewayPrefix}/`;
-  if (!cleanUri.startsWith(normalizedPrefix) || !cfg.uploadEndpoint) {
-    return ok({ deleted: false, note: '该对象不属于当前 R2 网关前缀，跳过远端清理' });
-  }
+  if (!cleanUri.startsWith(normalizedPrefix) || !cfg.uploadEndpoint) return ok({ deleted: false, note: '该对象不属于当前 R2 网关前缀，跳过远端清理' });
   const objectKey = cleanUri.slice(normalizedPrefix.length);
   const s3Creds = resolveR2S3Creds(cfg);
   if (s3Creds) return deleteObjectFromR2S3({ creds: s3Creds, objectKey });
   const deleteUrl = resolveHttpTarget(cfg.uploadEndpoint, objectKey, cleanUri);
-  const check = validateExternalGatewayUrl(deleteUrl);
+  const check = validateDynamicExternalUrl(deleteUrl);
   if (!check.ok) return ok({ deleted: false, note: check.error.message });
   try {
     const resp = await globalThis.fetch(deleteUrl, { method: 'DELETE', headers });
     if (resp.ok || resp.status === 404) return ok({ deleted: true });
-    return ok({ deleted: false, note: `R2 DELETE 返回 HTTP ${resp.status}（请确认你的 R2 Worker 已支持 DELETE 方法）` });
-  } catch {
-    return ok({ deleted: false, note: 'R2 DELETE 网络异常，本地与目录已移除' });
-  }
+    return ok({ deleted: false, note: `R2 DELETE 返回 HTTP ${resp.status}` });
+  } catch { return ok({ deleted: false, note: 'R2 DELETE 网络异常，本地与目录已移除' }); }
 }

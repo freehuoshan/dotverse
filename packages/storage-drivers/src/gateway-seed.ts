@@ -5,6 +5,52 @@ import type {
 } from '@research/shared-types';
 import { deterministicHash256Hex } from '@research/sdk-adapter';
 
+const LOCAL_GATEWAY_CACHE_PREFIX = 'dotverse:gateway-obj:';
+const GLOBAL_GATEWAY_STORAGE = new Map<string, string>();
+let gatewaySeeded = false;
+
+export function ensureGatewaySeeded(): void {
+  if (!gatewaySeeded) {
+    gatewaySeeded = true;
+    populateGatewaySeedMap(GLOBAL_GATEWAY_STORAGE);
+  }
+}
+
+export function readPersistentGatewayCache(uri: string): string | null {
+  ensureGatewaySeeded();
+  const fromMem = GLOBAL_GATEWAY_STORAGE.get(uri);
+  if (fromMem !== undefined) return fromMem;
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      const fromLs = globalThis.localStorage.getItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${uri}`);
+      if (fromLs !== null) {
+        GLOBAL_GATEWAY_STORAGE.set(uri, fromLs);
+        return fromLs;
+      }
+    }
+  } catch { /* Ignore sandbox storage restrictions */ }
+  return null;
+}
+
+export function writePersistentGatewayCache(uri: string, serialized: string): void {
+  ensureGatewaySeeded();
+  GLOBAL_GATEWAY_STORAGE.set(uri, serialized);
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.setItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${uri}`, serialized);
+    }
+  } catch { /* Ignore quota restrictions */ }
+}
+
+export function removePersistentGatewayCache(uri: string): void {
+  GLOBAL_GATEWAY_STORAGE.delete(uri);
+  try {
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.removeItem(`${LOCAL_GATEWAY_CACHE_PREFIX}${uri}`);
+    }
+  } catch { /* Ignore sandbox restrictions */ }
+}
+
 export function computeContentSha256(serializedJson: string): string {
   return `sha256:${deterministicHash256Hex(serializedJson).slice(2)}`;
 }

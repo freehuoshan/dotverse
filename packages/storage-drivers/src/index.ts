@@ -76,7 +76,21 @@ export {
   type R2S3Credentials,
 } from './r2-s3-sigv4.js';
 
-export { uploadBlobMultipartToR2S3 } from './r2-s3-multipart.js';
+export { abortR2S3MultipartUpload, uploadBlobMultipartToR2S3, type R2S3MultipartUploadParams } from './r2-s3-multipart.js';
+
+export {
+  CHECKPOINT_TTL_MS,
+  STREAM_HASH_BLOCK_BYTES,
+  buildUploadCheckpointKey,
+  createKvUploadCheckpointStore,
+  getBlobSourceSize,
+  readBlobSourceSlice,
+  streamSha256Blob,
+  type BlobSource,
+  type UploadCheckpointStore,
+  type UploadCheckpointV1,
+  type UploadedPartRecord,
+} from './resumable-upload.js';
 
 export {
   provisionCloudflareR2OneClick,

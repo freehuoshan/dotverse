@@ -1,6 +1,7 @@
 import {
   appErr,
   ok,
+  validateDynamicExternalUrl,
   validateExternalGatewayUrl,
   type AppError,
   type Result,
@@ -154,7 +155,7 @@ export function r2S3NetworkError(targetUrl: string, cause: unknown): Result<neve
 export async function putObjectToR2S3(params: {
   readonly creds: R2S3Credentials;
   readonly objectKey: string;
-  readonly body: string | Uint8Array;
+  readonly body: string | Uint8Array | Blob;
   readonly contentType: string;
   readonly publicUri: string;
   readonly timeoutMs?: number;
@@ -162,7 +163,7 @@ export async function putObjectToR2S3(params: {
   const targetUrl = buildR2S3ObjectUrl(params.creds.bucketS3Endpoint, params.objectKey);
   const validTarget = validateExternalGatewayUrl(targetUrl);
   if (!validTarget.ok) return validTarget;
-  const validPub = validateExternalGatewayUrl(params.publicUri);
+  const validPub = validateDynamicExternalUrl(params.publicUri);
   if (!validPub.ok) return validPub;
 
   let lastErr: Result<string, AppError> | null = null;
@@ -176,7 +177,7 @@ export async function putObjectToR2S3(params: {
         extraHeaders: { 'Content-Type': params.contentType || 'application/octet-stream' },
       });
       const payload =
-        typeof params.body === 'string'
+        typeof params.body === 'string' || params.body instanceof Blob
           ? params.body
           : (() => {
               const copy = new Uint8Array(params.body.byteLength);
