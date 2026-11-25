@@ -223,28 +223,36 @@ export class SocialHubController {
     newDotName: string,
     onProgress?: (step: string) => void
   ): Promise<Result<SpaceRecordV1, AppError>> {
-    const manifestRes = await this.syncEngine.getLocalManifest();
-    const current = manifestRes.ok ? manifestRes.value : null;
-    if (!current) return appErr('INVALID_SCHEMA', 'No active subname space found to upgrade');
-    const oldSubname = current.dotName;
-    if (oldSubname !== newDotName.trim().toLowerCase()) {
-      await setSpaceRedirectAndSyncChain(this.syncEngine, this.bindingService, newDotName).catch(() => null);
-    }
-    const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
-      dotName: newDotName,
-      profile: current.profile,
-      storageConfig: current.storageConfig,
-    });
-    if (!snapRes.ok) return snapRes;
-    return this.bindingService.upgradeToStandaloneDot({
-      oldSubname,
-      newDotName,
-      newManifestUri: snapRes.value.manifestUri,
-      interests: current.profile.interests,
-      displayName: current.profile.displayName,
-      description: current.profile.bio,
-      ...(onProgress ? { onProgress } : {}),
-    });
+    return hubDiagnostics.traceResult('domain.upgradeStandalone', async () => {
+      const manifestRes = await this.syncEngine.getLocalManifest();
+      const current = manifestRes.ok ? manifestRes.value : null;
+      if (!current) return appErr('INVALID_SCHEMA', 'No active subname space found to upgrade');
+      const oldSubname = current.dotName;
+      const cleanNew = newDotName.trim().toLowerCase();
+      // Register & bind the standalone .dot FIRST so cancellation/failure never corrupts oldSubname with a broken redirectTo (EC-12)!
+      const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
+        dotName: cleanNew,
+        profile: current.profile,
+        storageConfig: current.storageConfig,
+      });
+      if (!snapRes.ok) return snapRes;
+      const upgRes = await this.bindingService.upgradeToStandaloneDot({
+        oldSubname,
+        newDotName: cleanNew,
+        newManifestUri: snapRes.value.manifestUri,
+        interests: current.profile.interests,
+        displayName: current.profile.displayName,
+        description: current.profile.bio,
+        ...(onProgress ? { onProgress } : {}),
+      });
+      if (!upgRes.ok) {
+        // Restore previous subname manifest locally if standalone registration was cancelled/failed
+        await this.syncEngine.hydrateLocalManifest(current);
+        return upgRes;
+      }
+      await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+      return upgRes;
+    }, { newDotName });
   }
 
   discoverSpaces(options: DiscoveryQueryOptions = {}): Promise<Result<readonly DiscoveredSpaceCard[], AppError>> {
@@ -262,8 +270,13 @@ export class SocialHubController {
     return this.adapter.statementStore.writeChannel('global-presence', `presence/${address}`, payload);
   }
 
+  private chatSeq = 0;
+
   async sendCircleMessage(circleId: string, text: string): Promise<Result<CircleChatStatementV1, AppError>> {
-    const msg: CircleChatStatementV1 = { v: 1, id: `m_${Date.now().toString(36)}`, text: text.trim(), ts: Date.now() };
+    const clean = text.trim();
+    if (!clean) return appErr('INVALID_SCHEMA', '消息内容不能为空');
+    this.chatSeq = (this.chatSeq + 1) % 10000;
+    const msg: CircleChatStatementV1 = { v: 1, id: `m_${Date.now().toString(36)}_${this.chatSeq}`, text: clean, ts: Date.now() };
     const res = await this.adapter.statementStore.publish(`circle:${circleId}`, msg, 60);
     return res.ok ? ok(msg) : res;
   }

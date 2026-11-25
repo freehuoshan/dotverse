@@ -10,8 +10,20 @@ export interface ParsedVideoSource {
   readonly providerLabel: string;
 }
 
+/** Only allow safe https:// URLs in video/poster/link attributes — blocks javascript:/data: XSS (EC-13). */
+export function sanitizeSafeHttpsUrl(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return '';
+  try {
+    const parsed = new URL(clean);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
 export function parseVideoSource(rawUri: string, t?: TranslateFn): ParsedVideoSource {
-  const uri = rawUri.trim();
+  const uri = sanitizeSafeHttpsUrl(rawUri);
 
   const ytShorts = /youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/.exec(uri);
   if (ytShorts?.[1]) {
@@ -82,8 +94,9 @@ export const VideoPlayerBox: React.FC<VideoPlayerBoxProps> = ({
   title,
 }) => {
   const { t } = useI18n();
-  const parsed = parseVideoSource(videoUri, t);
-  const effectivePoster = posterUri?.trim() || parsed.autoPosterUrl || '';
+  const safeVideoUri = sanitizeSafeHttpsUrl(videoUri);
+  const parsed = parseVideoSource(safeVideoUri, t);
+  const effectivePoster = sanitizeSafeHttpsUrl(posterUri ?? '') || parsed.autoPosterUrl || '';
   const [embedActive, setEmbedActive] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -104,7 +117,7 @@ export const VideoPlayerBox: React.FC<VideoPlayerBoxProps> = ({
   return (
     <div className="video-player-wrap">
       <div className={stageClass} data-orientation={orientation}>
-        {parsed.kind === 'html5' ? (
+        {parsed.kind === 'html5' && parsed.playUrl ? (
           <video
             className="video-element"
             src={parsed.playUrl}
@@ -113,6 +126,13 @@ export const VideoPlayerBox: React.FC<VideoPlayerBoxProps> = ({
             playsInline
             preload="metadata"
           />
+        ) : !parsed.playUrl ? (
+          <div className="video-poster-facade" data-testid="video-invalid-url-placeholder">
+            <div className="video-poster-placeholder">
+              <span className="video-placeholder-icon" aria-hidden="true">🎬</span>
+              <strong className="video-placeholder-title">{title || parsed.providerLabel}</strong>
+            </div>
+          </div>
         ) : embedActive && !isPolkadotDesktopSandbox ? (
           <iframe
             className="video-iframe"
@@ -141,14 +161,16 @@ export const VideoPlayerBox: React.FC<VideoPlayerBoxProps> = ({
                 <div className="video-sandbox-overlay" data-testid="desktop-sandbox-video-notice">
                   <p>{t('player.desktopSandboxBlocked')}</p>
                   <div className="video-sandbox-actions">
-                    <a href={videoUri} target="_blank" rel="noreferrer" className="btn-primary-sm">
-                      {t('player.openOriginal')}
-                    </a>
+                    {safeVideoUri && (
+                      <a href={safeVideoUri} target="_blank" rel="noreferrer" className="btn-primary-sm">
+                        {t('player.openOriginal')}
+                      </a>
+                    )}
                     <button
                       type="button"
                       className="btn-secondary-sm"
                       onClick={() => {
-                        void navigator.clipboard?.writeText(videoUri).catch(() => null);
+                        void navigator.clipboard?.writeText(safeVideoUri || videoUri).catch(() => null);
                         setCopied(true);
                       }}
                     >
@@ -184,10 +206,14 @@ export const VideoPlayerBox: React.FC<VideoPlayerBoxProps> = ({
             </button>
           </>
         )}
-        <span>·</span>
-        <a href={videoUri} target="_blank" rel="noreferrer" className="md-link">
-          {t('player.openOriginal')}
-        </a>
+        {safeVideoUri && (
+          <>
+            <span>·</span>
+            <a href={safeVideoUri} target="_blank" rel="noreferrer" className="md-link">
+              {t('player.openOriginal')}
+            </a>
+          </>
+        )}
       </div>
 
       {parsed.kind !== 'html5' && embedActive && (

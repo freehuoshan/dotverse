@@ -7,7 +7,7 @@ import type {
 } from '@research/shared-types';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
-import { VideoPlayerBox, parseVideoSource } from './VideoPlayerBox.js';
+import { VideoPlayerBox, parseVideoSource, sanitizeSafeHttpsUrl } from './VideoPlayerBox.js';
 
 const GDRIVE_SAFE_VIDEO_BYTES = 15 * 1024 * 1024;
 
@@ -134,7 +134,9 @@ export const VideoPostForm: React.FC<VideoPostFormProps> = ({
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!videoUri.trim()) { onStatus(null, t('video.emptyUrlGuard')); return; }
+    const safeVideo = sanitizeSafeHttpsUrl(videoUri);
+    if (!safeVideo) { onStatus(null, t('video.emptyUrlGuard')); return; }
+    const safePoster = posterUri.trim() ? sanitizeSafeHttpsUrl(posterUri) : '';
     setIsBusy(true);
     setUploadPct(35);
     onStatus(t('video.saving'), null);
@@ -143,9 +145,9 @@ export const VideoPostForm: React.FC<VideoPostFormProps> = ({
       const res = await controller.publishVideoPostAndBroadcast({
         title: title.trim() || t('video.untitled'),
         descriptionMarkdown: desc.trim(),
-        videoUri: videoUri.trim(),
+        videoUri: safeVideo,
         ...(videoMimeType ? { videoMimeType } : {}),
-        ...(posterUri.trim() ? { posterUri: posterUri.trim() } : {}),
+        ...(safePoster ? { posterUri: safePoster } : {}),
         orientation,
         ...(durationSeconds ? { durationSeconds } : {}),
         tags, visibility, circleId: selectedCircleId,

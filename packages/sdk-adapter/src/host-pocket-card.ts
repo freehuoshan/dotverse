@@ -44,13 +44,14 @@ function textNode(
 export function buildDotVersePocketCardFace(
   manifest: SpaceManifestV1
 ): PocketCardValidationReceipt {
-  const dotName = toAsciiSafe(manifest.dotName, 'reader.dotversehub30.dot');
-  const displayName = toAsciiSafe(manifest.profile.displayName, dotName);
+  const dotName = toAsciiSafe(manifest.dotName, 'reader.dotversehub30.dot').slice(0, 42);
+  const displayName = toAsciiSafe(manifest.profile.displayName, dotName).slice(0, 36);
   const interests = manifest.profile.interests
-    .map((t) => toAsciiSafe(t, ''))
+    .map((t) => toAsciiSafe(t, '').slice(0, 20))
     .filter((t) => t.length > 0)
     .slice(0, 4)
-    .join(' / ');
+    .join(' / ')
+    .slice(0, 64);
   const driverLabel = manifest.storageConfig.primaryDriver.toUpperCase();
   const itemCount = manifest.items.length;
   const popBadge = manifest.personhoodVerified ? 'PoP Verified' : 'Trial Reader';

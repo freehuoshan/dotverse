@@ -92,11 +92,14 @@ export async function encryptForCircle(
       dekBytes
     );
 
+    const seenRecipients = new Set<string>();
     const recipientKeyBoxes: RecipientKeyBoxV1[] = [];
     for (const recipient of input.recipients) {
-      const recipientPubHex = recipient.x25519PubKeyHex.startsWith('0x')
-        ? recipient.x25519PubKeyHex.slice(2)
-        : recipient.x25519PubKeyHex;
+      const recipientPubHex = recipient.x25519PubKeyHex.trim().replace(/^0x/i, '').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(recipientPubHex)) continue; // Skip corrupted member keys instead of bricking circle (EC-14)
+      const dedupeKey = `${recipient.address}:${recipientPubHex}`;
+      if (seenRecipients.has(dedupeKey)) continue;
+      seenRecipients.add(dedupeKey);
       const recipientPubBytes = hexToBytes(recipientPubHex);
       const packedBox = boxEncrypt(dekBytes, recipientPubBytes, senderKeyPair.secretKey);
       const boxNonce = packedBox.slice(0, 24);
@@ -108,6 +111,9 @@ export async function encryptForCircle(
         wrappedDekHex: bytesToHex(wrappedDek),
         wrapNonceHex: bytesToHex(boxNonce),
       });
+    }
+    if (recipientKeyBoxes.length === 0) {
+      return appErr('DECRYPTION_FAILED', 'No valid X25519 recipient public keys found for encryption');
     }
 
     return ok({
@@ -128,21 +134,20 @@ export async function decryptFromCircle(
   input: DecryptCirclePayloadInput
 ): Promise<Result<string, AppError>> {
   const { envelope, recipientAddress, recipientPrivateKeyHex } = input;
-  const keyBox = envelope.recipientKeyBoxes.find(
-    (box) => box.recipientAddress === recipientAddress
-  );
-  if (!keyBox) {
-    return appErr(
-      'DECRYPTION_FAILED',
-      `Recipient ${recipientAddress} is not authorized in this circle envelope`
-    );
-  }
-
   try {
     const recipientSecretKey = normalizeSecretKey32(recipientPrivateKeyHex);
     const recipientKeyPair = nacl.box.keyPair.fromSecretKey(recipientSecretKey);
-    const derivedPubHex = bytesToHex(recipientKeyPair.publicKey);
-    if (derivedPubHex !== keyBox.recipientX25519PubKey) {
+    const derivedPubHex = bytesToHex(recipientKeyPair.publicKey).toLowerCase();
+    const keyBox =
+      envelope.recipientKeyBoxes.find((box) => box.recipientAddress === recipientAddress) ??
+      envelope.recipientKeyBoxes.find((box) => box.recipientX25519PubKey.toLowerCase() === derivedPubHex);
+    if (!keyBox) {
+      return appErr(
+        'DECRYPTION_FAILED',
+        `Recipient ${recipientAddress} is not authorized in this circle envelope`
+      );
+    }
+    if (derivedPubHex !== keyBox.recipientX25519PubKey.toLowerCase()) {
       return appErr(
         'DECRYPTION_FAILED',
         'Provided private key does not match recipient X25519 public key'

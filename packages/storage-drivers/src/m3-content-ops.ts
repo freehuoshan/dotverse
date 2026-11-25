@@ -283,16 +283,10 @@ export function stampRedirectTargetOnManifest(
 ): Promise<Result<PublishSnapshotResult, AppError>> {
   return engine.runSerialized(async () => {
     const manifestRes = await engine.getLocalManifest();
-    if (!manifestRes.ok || !manifestRes.value) {
-      return appErr('INVALID_SCHEMA', '尚未初始化个人空间，无法配置重定向目标');
-    }
+    if (!manifestRes.ok || !manifestRes.value) return appErr('INVALID_SCHEMA', '尚未初始化个人空间，无法配置重定向目标');
     const cleanTarget = redirectTo.trim().toLowerCase();
-    if (!cleanTarget.endsWith('.dot')) {
-      return appErr('INVALID_SCHEMA', '重定向目标必须是有效的 .dot 域名');
-    }
-    return engine.signAndUploadManifest(
-      { ...manifestRes.value, redirectTo: cleanTarget, updatedAt: Date.now() },
-      ''
-    );
+    if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.dot$/.test(cleanTarget)) return appErr('INVALID_SCHEMA', '重定向目标必须是有效的 .dot 域名');
+    if (cleanTarget === manifestRes.value.dotName.trim().toLowerCase()) return appErr('INVALID_SCHEMA', '重定向目标不能指向当前空间自身');
+    return engine.signAndUploadManifest({ ...manifestRes.value, redirectTo: cleanTarget, updatedAt: Date.now() }, '');
   });
 }
