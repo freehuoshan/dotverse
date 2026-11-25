@@ -37,6 +37,12 @@ import {
   recordPendingManifestChange,
 } from './pending-chain-sync.js';
 
+let contentIdSeq = 0;
+function nextItemId(prefix: string, now: number): string {
+  contentIdSeq = (contentIdSeq + 1) % 10000;
+  return `${prefix}_${now}_${contentIdSeq}`;
+}
+
 export interface CreateBookListParams {
   readonly title: string;
   readonly description: string;
@@ -70,7 +76,7 @@ export async function publishBookListToSpaceAndChain(
   const now = Date.now();
   const bookList: BookListDocumentV1 = {
     schemaVersion: 1,
-    id: `blist_${now}`,
+    id: nextItemId('blist', now),
     authorDotName: currentManifest.dotName,
     authorAddress: account.address,
     title: params.title,
@@ -112,7 +118,7 @@ export async function publishMediaPostToSpaceAndChain(
   const now = Date.now();
   const mediaPost: MediaPostDocumentV1 = {
     schemaVersion: 1,
-    id: `mpost_${now}`,
+    id: nextItemId('mpost', now),
     authorDotName: currentManifest.dotName,
     authorAddress: account.address,
     title: params.title,
@@ -232,7 +238,7 @@ export async function publishShortPostToSpaceAndChain(
   if (!current || !account) return appErr('INVALID_SCHEMA', '请先在「我的空间」激活你的 .dot 个人空间');
   const now = Date.now();
   const post: ShortPostDocumentV1 = {
-    schemaVersion: 1, id: `post_${now}`, authorDotName: current.dotName, authorAddress: account.address,
+    schemaVersion: 1, id: nextItemId('post', now), authorDotName: current.dotName, authorAddress: account.address,
     bodyMarkdown: params.bodyMarkdown, mediaItems: params.mediaItems, tags: params.tags, createdAt: now, updatedAt: now,
   };
   const encCtx = await resolveEncryptionContextForVisibility(adapter, params.visibility, params.circleId);
@@ -254,7 +260,7 @@ export async function publishVideoPostToSpaceAndChain(
   if (!current || !account) return appErr('INVALID_SCHEMA', '请先在「我的空间」激活你的 .dot 个人空间');
   const now = Date.now();
   const video: VideoPostDocumentV1 = {
-    schemaVersion: 1, id: `vid_${now}`, authorDotName: current.dotName, authorAddress: account.address,
+    schemaVersion: 1, id: nextItemId('vid', now), authorDotName: current.dotName, authorAddress: account.address,
     title: params.title, descriptionMarkdown: params.descriptionMarkdown, videoUri: params.videoUri,
     ...(params.videoMimeType ? { videoMimeType: params.videoMimeType } : {}),
     ...(params.posterUri ? { posterUri: params.posterUri } : {}),

@@ -97,5 +97,7 @@ export const zhCNErrors = {
   'cleanup.skipGdrive': '非 Google Drive 文件链接，跳过远端清理',
   'cleanup.skipR2': '该对象不属于当前 R2 网关前缀，跳过远端清理',
   'cleanup.skipCid': '非标准 IPFS CID，跳过远端 unpin',
+  'err.emptyFile': '不能上传 0 字节的空文件',
+  'cleanup.legacyStorage': '该内容位于旧存储（共 {count} 个对象），当前新存储凭据无权删除旧端文件，仅已从目录移除',
   'cleanup.unsupported': '当前环境不支持远端清理请求',
 } as const;

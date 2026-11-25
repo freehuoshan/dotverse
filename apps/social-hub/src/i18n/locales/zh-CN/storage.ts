@@ -94,4 +94,5 @@ export const zhCNStorage = {
   'storage.r2ProvisionerHint': '因 Cloudflare 管理 API 禁止浏览器直接跨域，一次性建桶需经无状态 Worker 转发；你也可以复制下方极简代码部署到自己的 Cloudflare Workers（0 变量、0 密钥）后填在上方。之后所有文章/视频上传均 100% 浏览器直连 R2。',
   'storage.r2ProvisionerCopyCode': '复制无状态 Provisioner Worker 代码',
   'storage.r2ProvisionerCopied': '已复制无状态 R2 Provisioner Worker 代码（零变量、零密钥，可直接粘贴部署）',
+  'storage.legacyNotice': '检测到 {count} 篇旧内容仍存放在旧存储（{origins}）。旧内容仍可正常阅读，但直接删除无法清理旧端文件；建议展开设置点击「一键将全部内容迁移到新存储」。',
 } as const;

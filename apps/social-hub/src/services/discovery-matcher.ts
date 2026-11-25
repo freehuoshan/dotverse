@@ -1,5 +1,6 @@
 import {
   ok,
+  validateSpaceManifestV1,
   verifySpaceManifestSignature,
   type AgentDiscoveryFeedV1,
   type AppError,
@@ -13,6 +14,7 @@ import {
   type PolkadotProductAdapter,
 } from '@research/sdk-adapter';
 import type { ExternalContentStorageDriver } from '@research/storage-drivers';
+import { hubDiagnostics } from './diagnostics.js';
 
 export interface DiscoveredSpaceCard {
   readonly record: SpaceRecordV1;
@@ -52,10 +54,22 @@ async function fetchManifestCached(
 ): Promise<SpaceManifestV1 | null> {
   const cached = manifestCache.get(uri);
   if (cached) return cached;
-  const res = await driver.getJson<SpaceManifestV1>(uri);
+  const res = await driver.getJson<unknown>(uri);
   if (!res.ok) return null;
-  manifestCache.set(uri, res.value);
-  return res.value;
+  const valid = validateSpaceManifestV1(res.value);
+  if (!valid.ok) {
+    hubDiagnostics.record({
+      level: 'warn',
+      action: 'discover.skipInvalidManifest',
+      ok: false,
+      errorCode: valid.error.code,
+      message: valid.error.message,
+      meta: { uri },
+    });
+    return null;
+  }
+  manifestCache.set(uri, valid.value);
+  return valid.value;
 }
 
 export async function matchAndDiscoverSpaces(

@@ -190,15 +190,13 @@ export async function executeR2AutoProvision(params: {
   return ok({ provisioned: provRes.value, driver, latencyMs: probe.value.latencyMs });
 }
 
+let articleIdSeq = 0;
+const nextSpaceItemId = (prefix: string, now: number) => `${prefix}_${now}_${(articleIdSeq = (articleIdSeq + 1) % 10000)}`;
+
 export interface PublishArticleInput {
-  readonly existingId?: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly tags: readonly string[];
-  readonly markdownBody: string;
-  readonly attachments?: readonly AttachmentRefV1[];
-  readonly visibility: ContentVisibility;
-  readonly circleId?: string;
+  readonly existingId?: string; readonly title: string; readonly summary: string;
+  readonly tags: readonly string[]; readonly markdownBody: string; readonly attachments?: readonly AttachmentRefV1[];
+  readonly visibility: ContentVisibility; readonly circleId?: string;
 }
 
 export async function publishArticleToSpace(
@@ -216,7 +214,7 @@ export async function publishArticleToSpace(
   const now = Date.now();
   const article: ArticleDocumentV1 = {
     schemaVersion: 1,
-    id: params.existingId ?? `art_${now}`,
+    id: params.existingId ?? nextSpaceItemId('art', now),
     authorDotName: currentManifest.dotName,
     authorAddress: account.address,
     title: params.title,
@@ -270,7 +268,7 @@ export async function publishBookNoteToSpace(
   const now = Date.now();
   const bookNote: BookNoteDocumentV1 = {
     schemaVersion: 1,
-    id: `book_${now}`,
+    id: nextSpaceItemId('book', now),
     authorDotName: currentManifest.dotName,
     authorAddress: account.address,
     bookIdentifier: params.bookIdentifier,

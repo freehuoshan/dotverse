@@ -99,5 +99,7 @@ export const enErrors: Record<keyof typeof zhCNErrors, string> = {
   'cleanup.skipGdrive': 'Not a Google Drive file URL; skipped remote cleanup',
   'cleanup.skipR2': 'Object outside current R2 gateway prefix; skipped remote cleanup',
   'cleanup.skipCid': 'Non-standard IPFS CID; skipped remote unpin',
+  'err.emptyFile': 'Cannot upload an empty 0-byte file',
+  'cleanup.legacyStorage': 'This item lives on legacy storage ({count} object(s)); current credentials cannot delete files on the old provider, so it was removed from your index only.',
   'cleanup.unsupported': 'Remote cleanup unsupported in this runtime',
 };

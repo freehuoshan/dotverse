@@ -63,6 +63,7 @@ const ERROR_PATTERNS: readonly PatternRule[] = [
   { regex: /未选择任何 Markdown 笔记文件/, map: (_m, t) => t('err.noMarkdownSelected') },
   { regex: /未在链上找到空间「([^」]+)」的公开记录/, map: (m, t) => t('err.spaceNotFound', { dotName: m[1] ?? '' }) },
   { regex: /内容指纹校验未通过 \(([^)]+)\)/, map: (m, t) => t('err.contentHashMismatch', { id: m[1] ?? '' }) },
+  { regex: /不能上传 0 字节的空文件/, map: (_m, t) => t('err.emptyFile') },
   { regex: /备份文件格式无效/, map: (_m, t) => t('err.invalidBackupFormat') },
   { regex: /尚未初始化个人空间，无法配置重定向目标/, map: (_m, t) => t('err.redirectNeedsSpace') },
   { regex: /重定向目标必须是有效的 \.dot 域名/, map: (_m, t) => t('err.redirectInvalidDot') },
@@ -141,6 +142,7 @@ const CLEANUP_PATTERNS: readonly PatternRule[] = [
   { regex: /非 Google Drive 文件链接/, map: (_m, t) => t('cleanup.skipGdrive') },
   { regex: /该对象不属于当前 R2 网关前缀/, map: (_m, t) => t('cleanup.skipR2') },
   { regex: /非标准 IPFS CID/, map: (_m, t) => t('cleanup.skipCid') },
+  { regex: /该内容位于旧存储（共 (\d+) 个对象）/, map: (m, t) => t('cleanup.legacyStorage', { count: m[1] ?? '1' }) },
   { regex: /当前环境不支持远端清理请求/, map: (_m, t) => t('cleanup.unsupported') },
 ];
 

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { R2AuthMode, SpaceManifestV1, StorageDriverType, UserByosStorageSettingsV1 } from '@research/shared-types';
+import { inspectSpaceStorageConsistency } from '@research/storage-drivers';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
 import { DRIVER_PRESETS } from './byos-presets.js';
@@ -191,6 +192,10 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
 
   const isByosActive = byosSettings?.mode === 'byos';
   const currentGateway = byosSettings?.publicGatewayPrefix ?? activeManifest?.storageConfig.publicGatewayPrefix ?? t('storage.notConfigured');
+  const consistency = useMemo(
+    () => inspectSpaceStorageConsistency(activeManifest, byosSettings),
+    [activeManifest, byosSettings]
+  );
 
   return (
     <aside className="clean-card storage-card sovereignty-rail">
@@ -206,6 +211,12 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
         </strong>
         <span className="stat-sub" title={currentGateway}>{currentGateway}</span>
       </div>
+
+      {consistency.needsMigration && (
+        <div className="alert-warn" data-testid="legacy-storage-warning" style={{ marginTop: 10 }}>
+          {t('storage.legacyNotice', { count: consistency.itemsOnLegacyStorage, origins: consistency.legacyOrigins.join(', ') })}
+        </div>
+      )}
 
       <div className="sovereignty-metrics-row">
         <div className="storage-stat-box">
@@ -253,23 +264,14 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
 
           {mode === 'byos' && (
             <StorageSetupWizard
-              driverType={driverType}
-              r2AuthMode={r2AuthMode}
-              gatewayPrefix={gatewayPrefix}
-              uploadEndpoint={uploadEndpoint}
-              token={token}
-              r2AccessKeyId={r2AccessKeyId}
-              r2SecretAccessKey={r2SecretAccessKey}
-              busy={busy || testing}
-              onSelectDriver={handleSelectDriver}
-              onR2AuthModeChange={handleR2AuthModeChange}
-              onGatewayPrefixChange={setGatewayPrefix}
-              onUploadEndpointChange={setUploadEndpoint}
-              onTokenChange={setToken}
-              onR2AccessKeyIdChange={setR2AccessKeyId}
+              driverType={driverType} r2AuthMode={r2AuthMode} gatewayPrefix={gatewayPrefix}
+              uploadEndpoint={uploadEndpoint} token={token} r2AccessKeyId={r2AccessKeyId}
+              r2SecretAccessKey={r2SecretAccessKey} busy={busy || testing}
+              onSelectDriver={handleSelectDriver} onR2AuthModeChange={handleR2AuthModeChange}
+              onGatewayPrefixChange={setGatewayPrefix} onUploadEndpointChange={setUploadEndpoint}
+              onTokenChange={setToken} onR2AccessKeyIdChange={setR2AccessKeyId}
               onR2SecretAccessKeyChange={setR2SecretAccessKey}
-              onAutoProvisionR2={handleAutoProvisionR2}
-              onCopied={setMsg}
+              onAutoProvisionR2={handleAutoProvisionR2} onCopied={setMsg}
             />
           )}
 

@@ -96,4 +96,5 @@ export const enStorage: Record<keyof typeof zhCNStorage, string> = {
   'storage.r2ProvisionerHint': 'Cloudflare Management API blocks direct browser CORS, so one-time bucket setup uses a stateless proxy Worker (0 bindings, 0 secrets — copy code below to self-host). All content/video uploads go 100% direct from browser to R2.',
   'storage.r2ProvisionerCopyCode': 'Copy Stateless Provisioner Worker Code',
   'storage.r2ProvisionerCopied': 'Copied stateless R2 Provisioner Worker code (0 bindings, 0 secrets)',
+  'storage.legacyNotice': '{count} existing item(s) still reside on legacy storage ({origins}). They remain readable, but deleting them cannot purge files on the old provider; expand settings and run One-Click Migrate.',
 };
