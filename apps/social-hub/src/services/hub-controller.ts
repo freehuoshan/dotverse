@@ -1,0 +1,295 @@
+import {
+  appErr, ok, type AppError, type AttachmentRefV1, type CircleChatStatementV1,
+  type CircleMembershipEntryV1, type ContentIndexEntryV1, type ContentVisibility,
+  type PresenceStateV1, type Result, type SpaceProfileV1, type SpaceRecordV1,
+  type StorageDriverType, type UserByosStorageSettingsV1,
+} from '@research/shared-types';
+import {
+  CANONICAL_HUB_DOMAIN, DotnsBindingService,
+  type PocketCardValidationReceipt, type PolkadotProductAdapter,
+} from '@research/sdk-adapter';
+import {
+  LocalFirstSyncEngine, type ExternalContentStorageDriver, type MarkdownNoteImportInput,
+  type PendingChainSyncStateV1, type PublishSnapshotResult, type StorageMigrationResult,
+} from '@research/storage-drivers';
+import {
+  loadPendingChainSync, markManifestSyncedOnChain, recordPendingManifestChange,
+  syncPendingManifestToChain, type ChainSyncReceipt,
+} from './pending-chain-sync.js';
+import {
+  createDriverByType, createDriverFromByosSettings, fetchAndOpenContentItem,
+  type ReadableContentDocument,
+} from './content-reader.js';
+import {
+  matchAndDiscoverSpaces, type DiscoveredSpaceCard, type DiscoveryQueryOptions,
+} from './discovery-matcher.js';
+import {
+  batchImportMarkdownNotesAndSyncChain, generateAndSyncPocketCard,
+  publishBookListToSpaceAndChain, publishMediaPostToSpaceAndChain,
+  publishShortPostToSpaceAndChain, publishVideoPostToSpaceAndChain,
+  recordCircleMembershipInManifest, setSpaceRedirectAndSyncChain,
+  type CreateBookListParams, type CreateMediaPostParams,
+  type CreateShortPostParams, type CreateVideoPostParams,
+} from './m3-space-ops.js';
+import {
+  executeR2AutoProvision, executeStorageMigration, publishArticleToSpace, publishBookNoteToSpace,
+  syncAccountSpaceContext, validateByosSettingsUrls,
+  type PublishArticleInput, type PublishBookNoteInput, type SyncedAccountContext,
+} from './space-storage-ops.js';
+
+export type {
+  ChainSyncReceipt, CreateBookListParams, CreateMediaPostParams, DiscoveredSpaceCard,
+  DiscoveryQueryOptions, MarkdownNoteImportInput, PendingChainSyncStateV1,
+  PocketCardValidationReceipt, ReadableContentDocument, SyncedAccountContext,
+};
+
+export class SocialHubController {
+  readonly adapter: PolkadotProductAdapter;
+  readonly bindingService: DotnsBindingService;
+  readonly syncEngine: LocalFirstSyncEngine;
+  private activeDriver: ExternalContentStorageDriver;
+  private activeByos: UserByosStorageSettingsV1 | null = null;
+
+  constructor(adapter: PolkadotProductAdapter) {
+    this.adapter = adapter;
+    this.bindingService = new DotnsBindingService(adapter);
+    this.activeDriver = createDriverByType('r2', adapter);
+    this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
+  }
+
+  getActiveByosSettings(): UserByosStorageSettingsV1 | null {
+    return this.activeByos;
+  }
+
+  async syncAccountContext(): Promise<SyncedAccountContext> {
+    const ctx = await syncAccountSpaceContext(this.adapter, this.syncEngine);
+    this.activeByos = ctx.byos;
+    this.activeDriver = ctx.driver;
+    return ctx;
+  }
+
+  async configureByosStorage(
+    settings: UserByosStorageSettingsV1
+  ): Promise<Result<UserByosStorageSettingsV1, AppError>> {
+    const valid = validateByosSettingsUrls(settings);
+    if (!valid.ok) return valid;
+    const saved = await this.syncEngine.saveByosSettings(settings);
+    if (!saved.ok) return saved;
+    this.activeByos = settings;
+    this.activeDriver = createDriverFromByosSettings(settings, settings.driverType, this.adapter);
+    this.syncEngine.setStorageDriver(this.activeDriver);
+    return ok(settings);
+  }
+
+  async testByosConnection(settings: UserByosStorageSettingsV1): Promise<Result<{ readonly latencyMs: number; readonly mode: 'byos-live' | 'trial-mirror' }, AppError>> {
+    const valid = validateByosSettingsUrls(settings);
+    if (!valid.ok) return valid;
+    return createDriverFromByosSettings(settings, settings.driverType, this.adapter).testConnection();
+  }
+
+  async autoProvisionCloudflareR2(params: { readonly apiToken: string; readonly provisionerEndpoint: string; readonly bucketName?: string; readonly onProgress?: (step: string) => void }) {
+    const res = await executeR2AutoProvision({ adapter: this.adapter, syncEngine: this.syncEngine, ...params });
+    if (!res.ok) return res;
+    this.activeByos = res.value.provisioned.settings;
+    this.activeDriver = res.value.driver;
+    return ok({ provisioned: res.value.provisioned, latencyMs: res.value.latencyMs });
+  }
+
+  async migrateStorageBackend(
+    settings: UserByosStorageSettingsV1,
+    onProgress?: (step: string) => void
+  ): Promise<Result<StorageMigrationResult, AppError>> {
+    const res = await executeStorageMigration({
+      adapter: this.adapter,
+      syncEngine: this.syncEngine,
+      bindingService: this.bindingService,
+      settings,
+      ...(onProgress ? { onProgress } : {}),
+    });
+    if (!res.ok) return res;
+    this.activeByos = settings;
+    this.activeDriver = res.value.driver;
+    return ok(res.value.result);
+  }
+
+  async bindSubnameAndActivateSpace(params: {
+    readonly subLabel: string;
+    readonly parentDomain?: string;
+    readonly driverType: StorageDriverType;
+    readonly profile: SpaceProfileV1;
+  }): Promise<Result<{ record: SpaceRecordV1; snapshot: PublishSnapshotResult }, AppError>> {
+    const parentDomain =
+      params.parentDomain ?? (this.adapter.mode === 'host' ? CANONICAL_HUB_DOMAIN : 'yourapp.dot');
+    const priorRes = await this.syncEngine.getLocalManifest();
+    const hadPrior = priorRes.ok && Boolean(priorRes.value);
+    this.activeDriver = createDriverFromByosSettings(this.activeByos, params.driverType, this.adapter);
+    this.syncEngine.setStorageDriver(this.activeDriver);
+    const dotName = `${params.subLabel.trim().toLowerCase()}.${parentDomain}`;
+    const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
+      dotName,
+      profile: params.profile,
+      storageConfig: { primaryDriver: this.activeDriver.driverType, publicGatewayPrefix: this.activeDriver.gatewayPrefix },
+    });
+    if (!snapRes.ok) return snapRes;
+    const bindRes = await this.bindingService.bindSubnameSpace({
+      parentDomain,
+      subLabel: params.subLabel,
+      manifestUri: snapRes.value.manifestUri,
+      interests: params.profile.interests,
+    });
+    if (!bindRes.ok) {
+      if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest();
+      return bindRes;
+    }
+    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+    return ok({ record: bindRes.value, snapshot: snapRes.value });
+  }
+
+  async bindStandaloneDotAndActivateSpace(params: {
+    readonly dotName: string;
+    readonly driverType: StorageDriverType;
+    readonly profile: SpaceProfileV1;
+    readonly onProgress?: (step: string) => void;
+  }): Promise<Result<{ record: SpaceRecordV1; snapshot: PublishSnapshotResult }, AppError>> {
+    const priorRes = await this.syncEngine.getLocalManifest();
+    const hadPrior = priorRes.ok && Boolean(priorRes.value);
+    this.activeDriver = createDriverFromByosSettings(this.activeByos, params.driverType, this.adapter);
+    this.syncEngine.setStorageDriver(this.activeDriver);
+    const cleanDot = params.dotName.trim().toLowerCase();
+    const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
+      dotName: cleanDot,
+      profile: params.profile,
+      storageConfig: { primaryDriver: this.activeDriver.driverType, publicGatewayPrefix: this.activeDriver.gatewayPrefix },
+    });
+    if (!snapRes.ok) return snapRes;
+    const upgRes = await this.bindingService.upgradeToStandaloneDot({
+      newDotName: cleanDot,
+      newManifestUri: snapRes.value.manifestUri,
+      interests: params.profile.interests,
+      displayName: params.profile.displayName,
+      description: params.profile.bio,
+      ...(params.onProgress ? { onProgress: params.onProgress } : {}),
+    });
+    if (!upgRes.ok) {
+      if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest();
+      return upgRes;
+    }
+    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+    return ok({ record: upgRes.value, snapshot: snapRes.value });
+  }
+
+  uploadMediaAttachment(
+    name: string,
+    mimeType: string,
+    bytes: Uint8Array,
+    onProgress?: (percent: number, label: string) => void
+  ): Promise<Result<AttachmentRefV1, AppError>> {
+    return this.syncEngine.uploadAttachment(name, mimeType, bytes, onProgress);
+  }
+  publishArticleAndBroadcast(params: PublishArticleInput): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishArticleToSpace(this.adapter, this.syncEngine, this.bindingService, params);
+  }
+  publishBookNoteAndBroadcast(params: PublishBookNoteInput): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishBookNoteToSpace(this.adapter, this.syncEngine, this.bindingService, params);
+  }
+  publishBookListAndBroadcast(params: CreateBookListParams): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishBookListToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params);
+  }
+  publishMediaPostAndBroadcast(params: CreateMediaPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishMediaPostToSpaceAndChain(this.adapter, this.syncEngine, this.bindingService, params);
+  }
+  publishShortPostAndBroadcast(params: CreateShortPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishShortPostToSpaceAndChain(this.adapter, this.syncEngine, params);
+  }
+  publishVideoPostAndBroadcast(params: CreateVideoPostParams): Promise<Result<PublishSnapshotResult, AppError>> {
+    return publishVideoPostToSpaceAndChain(this.adapter, this.syncEngine, params);
+  }
+  batchImportMarkdownNotes(
+    notes: readonly MarkdownNoteImportInput[],
+    defaultVisibility?: ContentVisibility,
+    circleId?: string
+  ): Promise<Result<{ snapshot: PublishSnapshotResult; importedCount: number }, AppError>> {
+    return batchImportMarkdownNotesAndSyncChain(this.adapter, this.syncEngine, this.bindingService, notes, defaultVisibility, circleId);
+  }
+  setSpaceRedirectTarget(redirectTo: string): Promise<Result<PublishSnapshotResult, AppError>> {
+    return setSpaceRedirectAndSyncChain(this.syncEngine, this.bindingService, redirectTo);
+  }
+  syncCircleMembership(entry: CircleMembershipEntryV1): Promise<Result<PublishSnapshotResult | null, AppError>> {
+    return recordCircleMembershipInManifest(this.syncEngine, entry);
+  }
+  syncPocketCard(): Promise<Result<PocketCardValidationReceipt, AppError>> {
+    return generateAndSyncPocketCard(this.syncEngine);
+  }
+
+  getPendingChainSync(): Promise<PendingChainSyncStateV1> {
+    return loadPendingChainSync(this.syncEngine);
+  }
+  syncPendingChangesToChain(): Promise<Result<ChainSyncReceipt, AppError>> {
+    return syncPendingManifestToChain(this.syncEngine, this.bindingService);
+  }
+
+  async deleteItemAndSyncChain(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {
+    const delRes = await this.syncEngine.deleteContentItem(itemId);
+    if (!delRes.ok) return delRes;
+    await recordPendingManifestChange(
+      this.syncEngine,
+      delRes.value.manifestUri,
+      delRes.value.manifest.profile.interests.slice(0, 4),
+      1
+    );
+    return delRes;
+  }
+
+  async openContentItem(entry: ContentIndexEntryV1): Promise<Result<ReadableContentDocument, AppError>> {
+    return fetchAndOpenContentItem(this.adapter, this.activeDriver, entry);
+  }
+
+  async upgradeToStandaloneDotDomain(
+    newDotName: string,
+    onProgress?: (step: string) => void
+  ): Promise<Result<SpaceRecordV1, AppError>> {
+    const manifestRes = await this.syncEngine.getLocalManifest();
+    const current = manifestRes.ok ? manifestRes.value : null;
+    if (!current) return appErr('INVALID_SCHEMA', 'No active subname space found to upgrade');
+    const oldSubname = current.dotName;
+    if (oldSubname !== newDotName.trim().toLowerCase()) {
+      await setSpaceRedirectAndSyncChain(this.syncEngine, this.bindingService, newDotName).catch(() => null);
+    }
+    const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
+      dotName: newDotName,
+      profile: current.profile,
+      storageConfig: current.storageConfig,
+    });
+    if (!snapRes.ok) return snapRes;
+    return this.bindingService.upgradeToStandaloneDot({
+      oldSubname,
+      newDotName,
+      newManifestUri: snapRes.value.manifestUri,
+      interests: current.profile.interests,
+      displayName: current.profile.displayName,
+      description: current.profile.bio,
+      ...(onProgress ? { onProgress } : {}),
+    });
+  }
+
+  discoverSpaces(options: DiscoveryQueryOptions = {}): Promise<Result<readonly DiscoveredSpaceCard[], AppError>> {
+    return matchAndDiscoverSpaces(this.adapter, this.activeDriver, options);
+  }
+
+  publishReadingPresence(readingTitle: string): Promise<Result<number, AppError>> {
+    const address = this.adapter.getCurrentAccount()?.address ?? 'anonymous';
+    const payload: PresenceStateV1 = {
+      v: 1,
+      s: readingTitle ? 'reading' : 'online',
+      ...(readingTitle ? { r: readingTitle.slice(0, 48) } : {}),
+      ts: Date.now(),
+    };
+    return this.adapter.statementStore.writeChannel('global-presence', `presence/${address}`, payload);
+  }
+
+  async sendCircleMessage(circleId: string, text: string): Promise<Result<CircleChatStatementV1, AppError>> {
+    const msg: CircleChatStatementV1 = { v: 1, id: `m_${Date.now().toString(36)}`, text: text.trim(), ts: Date.now() };
+    const res = await this.adapter.statementStore.publish(`circle:${circleId}`, msg, 60);
+    return res.ok ? ok(msg) : res;
+  }
+}

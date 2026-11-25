@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "productId": "dotversehub30.dot",
+  "name": "DotVerse Social & Knowledge Hub",
+  "description": "Local-First user-owned decentralized knowledge spaces and PoP-verified human circles on Polkadot.",
+  "chains": [
+    "paseo-asset-hub",
+    "paseo-people",
+    "paseo-bulletin"
+  ],
+  "permissions": {
+    "ChainSubmit": true,
+    "ExternalRequest": [
+      "https://arweave.net/*",
+      "https://*.arweave.net/*",
+      "https://uploader.irys.xyz/*",
+      "https://*.ipfs.w3s.link/*",
+      "https://*.mypinata.cloud/*",
+      "https://gateway.pinata.cloud/*",
+      "https://api.pinata.cloud/*",
+      "https://uploads.pinata.cloud/*",
+      "https://*.r2.dev/*",
+      "https://*.r2.cloudflarestorage.com/*",
+      "https://*.workers.dev/*",
+      "https://script.google.com/*",
+      "https://script.googleusercontent.com/*",
+      "https://lh3.googleusercontent.com/*"
+    ]
+  }
+}

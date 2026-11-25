@@ -1,0 +1,19 @@
+{
+  "name": "@research/social-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@research/shared-types": "0.1.0",
+    "@research/sdk-adapter": "0.2.0",
+    "@research/storage-drivers": "0.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build"
+  }
+}

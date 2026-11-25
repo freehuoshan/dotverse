@@ -1,0 +1,183 @@
+import {
+  appErr,
+  ok,
+  validateArticleDocumentV1,
+  validateBookNoteDocumentV1,
+  validateSpaceManifestV1,
+  type AppError,
+  type ArticleDocumentV1,
+  type BookNoteDocumentV1,
+  type Result,
+  type SpaceManifestV1,
+  type UserByosStorageSettingsV1,
+} from '@research/shared-types';
+import type { PolkadotProductAdapter } from '@research/sdk-adapter';
+
+export interface LocalBackupBundleV1 {
+  readonly exportedAt: number;
+  readonly manifest: SpaceManifestV1 | null;
+  readonly articles: readonly ArticleDocumentV1[];
+  readonly bookNotes: readonly BookNoteDocumentV1[];
+}
+
+export interface EditorDraftV1 {
+  readonly title?: string;
+  readonly summary?: string;
+  readonly tags?: string;
+  readonly body?: string;
+  readonly updatedAt: number;
+}
+
+export interface PendingChainSyncStateV1 {
+  readonly pendingManifestUri: string | null;
+  readonly pendingCount: number;
+  readonly lastSyncedManifestUri: string | null;
+  readonly lastSyncedAt: number | null;
+  readonly pendingTags: readonly string[];
+}
+
+/**
+ * Account-isolated Local-First KV persistence repository (`acct:<ss58>:<key>`).
+ * Prevents cross-account state leakage when switching Polkadot accounts.
+ */
+export class AccountScopedLocalRepo {
+  private readonly adapter: PolkadotProductAdapter;
+
+  constructor(adapter: PolkadotProductAdapter) {
+    this.adapter = adapter;
+  }
+
+  private key(suffix: string): string {
+    const addr = this.adapter.getCurrentAccount()?.address ?? 'anon';
+    return `acct:${addr}:${suffix}`;
+  }
+
+  getManifest(): Promise<Result<SpaceManifestV1 | null, AppError>> {
+    return this.adapter.localKv.getJSON<SpaceManifestV1>(this.key('manifest'));
+  }
+
+  setManifest(manifest: SpaceManifestV1): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.setJSON(this.key('manifest'), manifest);
+  }
+
+  clearManifest(): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.remove(this.key('manifest'));
+  }
+
+  savePendingSyncState(state: PendingChainSyncStateV1): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.setJSON(this.key('chain-sync-state'), state);
+  }
+
+  loadPendingSyncState(): Promise<Result<PendingChainSyncStateV1 | null, AppError>> {
+    return this.adapter.localKv.getJSON<PendingChainSyncStateV1>(this.key('chain-sync-state'));
+  }
+
+  saveByosSettings(settings: UserByosStorageSettingsV1): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.setJSON(this.key('byos-settings'), settings);
+  }
+
+  loadByosSettings(): Promise<Result<UserByosStorageSettingsV1 | null, AppError>> {
+    return this.adapter.localKv.getJSON<UserByosStorageSettingsV1>(this.key('byos-settings'));
+  }
+
+  saveDraft(kind: 'article' | 'book_note', draft: EditorDraftV1): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.setJSON(this.key(`draft:${kind}`), draft);
+  }
+
+  loadDraft(kind: 'article' | 'book_note'): Promise<Result<EditorDraftV1 | null, AppError>> {
+    return this.adapter.localKv.getJSON<EditorDraftV1>(this.key(`draft:${kind}`));
+  }
+
+  clearDraft(kind: 'article' | 'book_note'): Promise<Result<void, AppError>> {
+    return this.adapter.localKv.remove(this.key(`draft:${kind}`));
+  }
+
+  async listArticles(): Promise<Result<readonly ArticleDocumentV1[], AppError>> {
+    const res = await this.adapter.localKv.getJSON<ArticleDocumentV1[]>(this.key('articles'));
+    return res.ok ? ok(res.value ?? []) : res;
+  }
+
+  async upsertArticle(article: ArticleDocumentV1): Promise<Result<ArticleDocumentV1, AppError>> {
+    const check = validateArticleDocumentV1(article);
+    if (!check.ok) return check;
+    const listRes = await this.listArticles();
+    const current = listRes.ok ? [...listRes.value] : [];
+    const idx = current.findIndex((a) => a.id === article.id);
+    if (idx >= 0) current[idx] = article;
+    else current.unshift(article);
+    const saved = await this.adapter.localKv.setJSON(this.key('articles'), current);
+    return saved.ok ? ok(article) : saved;
+  }
+
+  async removeArticle(itemId: string): Promise<void> {
+    const res = await this.listArticles();
+    if (res.ok) {
+      await this.adapter.localKv.setJSON(
+        this.key('articles'),
+        res.value.filter((a) => a.id !== itemId)
+      );
+    }
+  }
+
+  async listBookNotes(): Promise<Result<readonly BookNoteDocumentV1[], AppError>> {
+    const res = await this.adapter.localKv.getJSON<BookNoteDocumentV1[]>(this.key('book-notes'));
+    return res.ok ? ok(res.value ?? []) : res;
+  }
+
+  async upsertBookNote(note: BookNoteDocumentV1): Promise<Result<BookNoteDocumentV1, AppError>> {
+    const check = validateBookNoteDocumentV1(note);
+    if (!check.ok) return check;
+    const listRes = await this.listBookNotes();
+    const current = listRes.ok ? [...listRes.value] : [];
+    const idx = current.findIndex((n) => n.id === note.id);
+    if (idx >= 0) current[idx] = note;
+    else current.unshift(note);
+    const saved = await this.adapter.localKv.setJSON(this.key('book-notes'), current);
+    return saved.ok ? ok(note) : saved;
+  }
+
+  async removeBookNote(itemId: string): Promise<void> {
+    const res = await this.listBookNotes();
+    if (res.ok) {
+      await this.adapter.localKv.setJSON(
+        this.key('book-notes'),
+        res.value.filter((n) => n.id !== itemId)
+      );
+    }
+  }
+
+  async exportBackup(): Promise<Result<LocalBackupBundleV1, AppError>> {
+    const [mRes, aRes, bRes] = await Promise.all([
+      this.getManifest(),
+      this.listArticles(),
+      this.listBookNotes(),
+    ]);
+    if (!mRes.ok) return mRes;
+    if (!aRes.ok) return aRes;
+    if (!bRes.ok) return bRes;
+    return ok({ exportedAt: Date.now(), manifest: mRes.value, articles: aRes.value, bookNotes: bRes.value });
+  }
+
+  async importBackup(bundle: unknown): Promise<Result<LocalBackupBundleV1, AppError>> {
+    if (typeof bundle !== 'object' || bundle === null) {
+      return appErr('INVALID_SCHEMA', '备份文件格式无效：必须为 JSON 对象');
+    }
+    const raw = bundle as Partial<LocalBackupBundleV1>;
+    let validatedManifest: SpaceManifestV1 | null = null;
+    if (raw.manifest) {
+      const mValid = validateSpaceManifestV1(raw.manifest);
+      if (!mValid.ok) return mValid;
+      validatedManifest = mValid.value;
+      await this.setManifest(validatedManifest);
+    }
+    const articles = Array.isArray(raw.articles)
+      ? raw.articles.filter((a) => validateArticleDocumentV1(a).ok)
+      : [];
+    const bookNotes = Array.isArray(raw.bookNotes)
+      ? raw.bookNotes.filter((n) => validateBookNoteDocumentV1(n).ok)
+      : [];
+    await this.adapter.localKv.setJSON(this.key('articles'), articles);
+    await this.adapter.localKv.setJSON(this.key('book-notes'), bookNotes);
+    return ok({ exportedAt: Date.now(), manifest: validatedManifest, articles, bookNotes });
+  }
+}

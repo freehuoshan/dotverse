@@ -1,0 +1,126 @@
+/* DotVerse Warm Literary Paper System — Substack / Readwise / Medium Craft (Default Warm Paper + Candlelit Night) */
+:root,
+:root[data-theme='light'] {
+  --bg: #faf7f2;
+  --bg-rail: #f3ede3;
+  --bg-elevated: #ffffff;
+  --surface: #faf7f2;
+  --surface-solid: #ffffff;
+  --surface-subtle: #f1ebe0;
+  --surface-hover: #e8dfd1;
+  --border: rgba(46, 36, 25, 0.11);
+  --border-strong: rgba(46, 36, 25, 0.22);
+  --border-glow: rgba(181, 65, 44, 0.36);
+  --ink: #1e1a16;
+  --ink-muted: #5f564b;
+  --ink-soft: #8d8275;
+  --accent: #b5412c;
+  --accent-solid: #b5412c;
+  --accent-grad: #b5412c;
+  --accent-grad-hover: #993422;
+  --accent-soft: rgba(181, 65, 44, 0.09);
+  --accent-ring: rgba(181, 65, 44, 0.18);
+  --green: #296b4f;
+  --green-soft: rgba(41, 107, 79, 0.09);
+  --green-border: rgba(41, 107, 79, 0.3);
+  --warn-bg: rgba(180, 106, 20, 0.09);
+  --warn-border: rgba(180, 106, 20, 0.36);
+  --warn-ink: #925210;
+  --purple-bg: rgba(108, 72, 168, 0.09);
+  --purple-ink: #5d3d94;
+  --nav-bg: rgba(243, 237, 227, 0.94);
+  --code-bg: #231e19;
+  --code-ink: #f1e9dd;
+  --pill-dark-bg: #ebe3d5;
+  --pill-dark-ink: #2c251f;
+  --btn-sec-bg: #25201b;
+  --btn-sec-ink: #faf7f2;
+  --btn-sec-border: transparent;
+  --shadow-sm: none;
+  --shadow-md: 0 12px 32px rgba(34, 24, 14, 0.11);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Source Han Serif SC', 'Iowan Old Style', 'Georgia', 'Palatino', serif;
+  --font-sans: 'Inter', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, monospace;
+  color-scheme: light;
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme='dark'] {
+  --bg: #171411;
+  --bg-rail: #1d1915;
+  --bg-elevated: #241f1a;
+  --surface: #171411;
+  --surface-solid: #241f1a;
+  --surface-subtle: rgba(244, 234, 219, 0.055);
+  --surface-hover: rgba(244, 234, 219, 0.1);
+  --border: rgba(244, 234, 219, 0.11);
+  --border-strong: rgba(244, 234, 219, 0.22);
+  --border-glow: rgba(226, 114, 91, 0.42);
+  --ink: #f1e9dd;
+  --ink-muted: #aca090;
+  --ink-soft: #7e7365;
+  --accent: #e2725b;
+  --accent-solid: #d9644d;
+  --accent-grad: #d9644d;
+  --accent-grad-hover: #ea7861;
+  --accent-soft: rgba(226, 114, 91, 0.14);
+  --accent-ring: rgba(226, 114, 91, 0.22);
+  --green: #58b88a;
+  --green-soft: rgba(88, 184, 138, 0.12);
+  --green-border: rgba(88, 184, 138, 0.32);
+  --warn-bg: rgba(232, 165, 65, 0.12);
+  --warn-border: rgba(232, 165, 65, 0.34);
+  --warn-ink: #f0be6e;
+  --purple-bg: rgba(167, 139, 250, 0.13);
+  --purple-ink: #c4b5fd;
+  --nav-bg: rgba(29, 25, 21, 0.94);
+  --code-bg: #110f0c;
+  --code-ink: #e8dfd1;
+  --pill-dark-bg: rgba(244, 234, 219, 0.09);
+  --pill-dark-ink: #f1e9dd;
+  --btn-sec-bg: rgba(244, 234, 219, 0.12);
+  --btn-sec-ink: #f1e9dd;
+  --btn-sec-border: rgba(244, 234, 219, 0.16);
+  --shadow-sm: none;
+  --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.72;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea { font-family: inherit; font-size: 14px; color: inherit; }
+
+input, select, textarea {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  color: var(--ink);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+select option { background: var(--surface-solid); color: var(--ink); }
+input::placeholder, textarea::placeholder { color: var(--ink-soft); }
+input:hover, select:hover, textarea:hover { border-color: var(--border-strong); }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}

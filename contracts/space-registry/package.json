@@ -1,0 +1,16 @@
+{
+  "name": "@research/space-registry",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "dependencies": {
+    "@research/shared-types": "0.1.0",
+    "@research/sdk-adapter": "0.1.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc -p tsconfig.json"
+  }
+}

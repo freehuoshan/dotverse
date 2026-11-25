@@ -1,0 +1,20 @@
+{
+  "$schema": "https://paritytech.github.io/cdm/schema/v1/cdm.json",
+  "name": "space-registry",
+  "version": "0.2.0",
+  "target": "polkavm-pallet-revive",
+  "network": {
+    "devnet": {
+      "chain": "paseo-asset-hub",
+      "paraId": 1000,
+      "address": "0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35"
+    }
+  },
+  "contracts": {
+    "SpaceRegistry": {
+      "source": "contracts/SpaceRegistry.sol",
+      "interface": "contracts/ISpaceRegistry.sol",
+      "address": "0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35"
+    }
+  }
+}

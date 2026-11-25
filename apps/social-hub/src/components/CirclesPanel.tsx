@@ -1,0 +1,292 @@
+import React, { useEffect, useState } from 'react';
+import type {
+  CircleChatStatementV1,
+  CircleRecordV1,
+  PresenceStateV1,
+} from '@research/shared-types';
+import type { SocialHubController } from '../services/hub-controller.js';
+import { useI18n } from '../i18n/index.js';
+import { getAvatarGradient, getMonogram } from './avatar-utils.js';
+
+interface CirclesPanelProps {
+  readonly controller: SocialHubController;
+}
+
+export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
+  const { t, formatError } = useI18n();
+  const [circles, setCircles] = useState<readonly CircleRecordV1[]>([]);
+  const [selectedCircleId, setSelectedCircleId] = useState('0xcircle_readers01');
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [newCircleName, setNewCircleName] = useState(() => t('circles.defaultName'));
+  const [newCircleTag, setNewCircleTag] = useState('cognitive-science');
+  const [requirePoP, setRequirePoP] = useState(true);
+  const [chatInput, setChatInput] = useState('');
+  const [readingNowStatus, setReadingNowStatus] = useState('Thinking, Fast and Slow');
+  const [presenceList, setPresenceList] = useState<
+    readonly { key: string; state: PresenceStateV1; signer: string }[]
+  >([
+    {
+      key: 'presence/linus',
+      state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() },
+      signer: 'linus.dotversehub30.dot',
+    },
+  ]);
+  const [messages, setMessages] = useState<
+    readonly { msg: CircleChatStatementV1; signer: string; isSeed?: boolean }[]
+  >([
+    {
+      msg: {
+        v: 1,
+        id: 'seed_1',
+        text: '',
+        ts: Date.now() - 600_000,
+      },
+      signer: 'linus.dotversehub30.dot',
+      isSeed: true,
+    },
+  ]);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loadCircles = async (attempt = 0) => {
+    const res = await controller.adapter.chain.listCircles();
+    if (res.ok && (res.value.length > 0 || attempt >= 2)) {
+      setCircles(res.value);
+      const first = res.value[0];
+      if (first && !res.value.some((c) => c.circleId === selectedCircleId)) {
+        setSelectedCircleId(first.circleId);
+      }
+      return;
+    }
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1400));
+      await loadCircles(attempt + 1);
+    }
+  };
+
+  useEffect(() => {
+    void loadCircles();
+    const pSub = controller.adapter.statementStore.onChannelChange<PresenceStateV1>(
+      'global-presence',
+      (channelKey, val, signer) => {
+        setPresenceList((prev) => {
+          const filtered = prev.filter((p) => p.key !== channelKey);
+          return [{ key: channelKey, state: val, signer }, ...filtered];
+        });
+      }
+    );
+    return () => pSub.unsubscribe();
+  }, [controller]);
+
+  useEffect(() => {
+    const sub = controller.adapter.statementStore.subscribe<CircleChatStatementV1>(
+      `circle:${selectedCircleId}`,
+      (payload, signer) => {
+        setMessages((prev) => [...prev, { msg: payload, signer }]);
+      }
+    );
+    return () => sub.unsubscribe();
+  }, [controller, selectedCircleId]);
+
+  const handleCreateCircle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const res = await controller.adapter.chain.createCircle({
+      name: newCircleName,
+      topicTag: newCircleTag,
+      requirePoP,
+      maxMembers: 50,
+    });
+    if (!res.ok) {
+      setErrorMsg(t('circles.errCreate', { code: res.error.code, message: formatError(res.error) }));
+      return;
+    }
+    await loadCircles();
+    setSelectedCircleId(res.value.circleId);
+    setShowCreateForm(false);
+    void controller.syncCircleMembership({
+      circleId: res.value.circleId,
+      name: res.value.name,
+      role: 'owner',
+      joinedAt: Date.now(),
+    });
+    setStatusMsg(t('circles.created', { name: res.value.name }));
+  };
+
+  const handleJoinCircle = async (circleId: string) => {
+    setErrorMsg(null);
+    const res = await controller.adapter.chain.joinCircle(circleId);
+    if (!res.ok) {
+      setErrorMsg(t('circles.errJoin', { code: res.error.code, message: formatError(res.error) }));
+      return;
+    }
+    await loadCircles();
+    setSelectedCircleId(circleId);
+    void controller.syncCircleMembership({
+      circleId: res.value.circleId,
+      name: res.value.name,
+      role: 'member',
+      joinedAt: Date.now(),
+    });
+    setStatusMsg(t('circles.joined', { name: res.value.name }));
+  };
+
+  const handleSendChat = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!chatInput.trim()) return;
+    setErrorMsg(null);
+    const res = await controller.sendCircleMessage(selectedCircleId, chatInput);
+    if (!res.ok) {
+      setErrorMsg(t('circles.errSend', { code: res.error.code, message: formatError(res.error) }));
+      return;
+    }
+    setChatInput('');
+  };
+
+  const handleBroadcastPresence = async () => {
+    const res = await controller.publishReadingPresence(readingNowStatus);
+    if (res.ok) setStatusMsg(t('circles.presenceUpdated', { book: readingNowStatus }));
+    else setErrorMsg(formatError(res.error));
+  };
+
+  const activeCircle = circles.find((c) => c.circleId === selectedCircleId);
+  const inputBytes = new TextEncoder().encode(chatInput).byteLength;
+
+  return (
+    <section className="view-section">
+      <div className="presence-bar presence-ribbon">
+        <div className="presence-edit">
+          <span className="presence-label">{t('circles.presenceLabel')}</span>
+          <input
+            value={readingNowStatus}
+            onChange={(e) => setReadingNowStatus(e.target.value)}
+            placeholder={t('circles.presencePlaceholder')}
+          />
+          <button type="button" className="btn-ghost-sm" onClick={() => void handleBroadcastPresence()}>
+            {t('circles.updatePresence')}
+          </button>
+        </div>
+        <div className="presence-peers">
+          {presenceList.slice(0, 3).map((p) => (
+            <span key={p.key} className="presence-pill">
+              <span className="status-dot ok" />
+              {p.signer.slice(0, 12)}: {p.state.r ? `《${p.state.r}》` : p.state.s}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {statusMsg && <div className="alert-ok">{statusMsg}</div>}
+      {errorMsg && <div className="alert-warn">{errorMsg}</div>}
+
+      <div className="circles-shell">
+        <aside className="circles-sidebar">
+          <div className="sidebar-head">
+            <h3>{t('circles.sidebarTitle', { count: circles.length })}</h3>
+            <button type="button" className="btn-ghost-xs" onClick={() => setShowCreateForm((v) => !v)}>
+              {showCreateForm ? t('action.cancel') : t('circles.newCircleBtn')}
+            </button>
+          </div>
+
+          {showCreateForm && (
+            <form onSubmit={(e) => void handleCreateCircle(e)} className="create-circle-box">
+              <input value={newCircleName} onChange={(e) => setNewCircleName(e.target.value)} placeholder={t('circles.namePlaceholder')} required />
+              <input value={newCircleTag} onChange={(e) => setNewCircleTag(e.target.value)} placeholder={t('circles.tagPlaceholder')} required />
+              <label className="toggle-inline">
+                <input type="checkbox" checked={requirePoP} onChange={(e) => setRequirePoP(e.target.checked)} />
+                <span>{t('circles.requirePopLabel')}</span>
+              </label>
+              <button type="submit" className="btn-primary-sm full">{t('circles.createSubmit')}</button>
+            </form>
+          )}
+
+          <ul className="circle-list">
+            {circles.map((c) => (
+              <li
+                key={c.circleId}
+                className={c.circleId === selectedCircleId ? 'circle-item active' : 'circle-item'}
+                onClick={() => setSelectedCircleId(c.circleId)}
+              >
+                <div className="circle-item-left">
+                  <div className="avatar-badge sm" style={{ background: getAvatarGradient(c.name) }} aria-hidden="true">
+                    {getMonogram(c.name)}
+                  </div>
+                  <div className="circle-item-body">
+                    <strong className="clip-one-line">{c.name}</strong>
+                    <div className="circle-meta">
+                      <span>#{c.topicTag}</span>
+                      <span>· {c.memberCount}/{c.maxMembers}</span>
+                      {c.requirePoP && <span className="badge-verified">PoP</span>}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost-xs"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleJoinCircle(c.circleId);
+                  }}
+                >
+                  {t('circles.joinBtn')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
+
+        <div className="chat-pane">
+          <div className="chat-pane-head">
+            <div className="chat-head-lockup">
+              <div
+                className="avatar-badge sm"
+                style={{ background: getAvatarGradient(activeCircle?.name ?? 'Circle') }}
+                aria-hidden="true"
+              >
+                {getMonogram(activeCircle?.name ?? 'C')}
+              </div>
+              <div>
+                <h3>{activeCircle?.name ?? t('circles.defaultChannel')}</h3>
+                <span className="muted-text">
+                  {activeCircle
+                    ? t('circles.membersMeta', { tag: activeCircle.topicTag, count: activeCircle.memberCount })
+                    : t('circles.defaultSubtitle')}
+                </span>
+              </div>
+            </div>
+            <span className="badge-subtle">Statement Store</span>
+          </div>
+
+          <div className="chat-messages">
+            {messages.map((item) => (
+              <div key={item.msg.id} className="chat-row">
+                <div
+                  className="avatar-badge xs"
+                  style={{ background: getAvatarGradient(item.signer) }}
+                  aria-hidden="true"
+                >
+                  {getMonogram(item.signer)}
+                </div>
+                <div className="chat-bubble">
+                  <div className="chat-meta">
+                    <strong>{item.signer.slice(0, 18)}</strong>
+                    <span>{new Date(item.msg.ts).toLocaleTimeString()}</span>
+                  </div>
+                  <div className="chat-text">
+                    {item.isSeed ? t('circles.seedWelcome') : item.msg.text}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <form onSubmit={(e) => void handleSendChat(e)} className="chat-input-row">
+            <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder={t('circles.chatPlaceholder')} />
+            <span className={inputBytes > 420 ? 'byte-count warn' : 'byte-count'}>{inputBytes}B/512B</span>
+            <button type="submit" className="btn-primary-sm">{t('circles.sendBtn')}</button>
+          </form>
+        </div>
+      </div>
+    </section>
+  );
+};

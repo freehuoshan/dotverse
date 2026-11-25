@@ -1,0 +1,289 @@
+import {
+  appErr,
+  ok,
+  validateSpaceManifestV1,
+  type AppError,
+  type ArticleDocumentV1,
+  type AttachmentRefV1,
+  type BookNoteDocumentV1,
+  type ContentIndexEntryV1,
+  type ContentVisibility,
+  type Result,
+  type SpaceManifestV1,
+  type SpaceProfileV1,
+  type SpaceStorageConfigV1,
+  type UserByosStorageSettingsV1,
+} from '@research/shared-types';
+import type { PolkadotProductAdapter } from '@research/sdk-adapter';
+import { encryptForCircle, type CircleRecipientInput } from './circle-crypto.js';
+import type { ExternalContentStorageDriver } from './whitelisted-drivers.js';
+import { migrateSpaceStorage, type StorageMigrationResult } from './byos-migration.js';
+import { cleanupDeletedItemRemoteObjects } from './remote-cleanup.js';
+import {
+  AccountScopedLocalRepo,
+  type EditorDraftV1,
+  type LocalBackupBundleV1,
+  type PendingChainSyncStateV1,
+} from './local-kv-store.js';
+
+export type { EditorDraftV1, LocalBackupBundleV1, PendingChainSyncStateV1 };
+
+export interface InitLocalSpaceInput {
+  readonly dotName: string;
+  readonly profile: SpaceProfileV1;
+  readonly storageConfig: SpaceStorageConfigV1;
+  readonly redirectTo?: string;
+}
+
+export interface PublishArticleInput {
+  readonly article: ArticleDocumentV1;
+  readonly summary: string;
+  readonly visibility: ContentVisibility;
+  readonly circleId?: string;
+  readonly circleRecipients?: readonly CircleRecipientInput[];
+  readonly senderPrivateKeyHex?: string;
+}
+
+export interface PublishBookNoteInput {
+  readonly bookNote: BookNoteDocumentV1;
+  readonly visibility: ContentVisibility;
+  readonly circleId?: string;
+  readonly circleRecipients?: readonly CircleRecipientInput[];
+  readonly senderPrivateKeyHex?: string;
+}
+
+export interface PublishSnapshotResult {
+  readonly manifest: SpaceManifestV1;
+  readonly manifestUri: string;
+  readonly contentUri: string;
+  readonly remoteDeletedCount?: number;
+  readonly remoteCleanupNote?: string;
+}
+
+export class LocalFirstSyncEngine {
+  private readonly adapter: PolkadotProductAdapter;
+  private readonly repo: AccountScopedLocalRepo;
+  private driver: ExternalContentStorageDriver;
+
+  constructor(adapter: PolkadotProductAdapter, driver: ExternalContentStorageDriver) {
+    this.adapter = adapter;
+    this.repo = new AccountScopedLocalRepo(adapter);
+    this.driver = driver;
+  }
+
+  getLocalRepo(): AccountScopedLocalRepo { return this.repo; }
+  getStorageDriver(): ExternalContentStorageDriver { return this.driver; }
+  setStorageDriver(driver: ExternalContentStorageDriver): void { this.driver = driver; }
+  saveByosSettings(settings: UserByosStorageSettingsV1): Promise<Result<void, AppError>> { return this.repo.saveByosSettings(settings); }
+  loadByosSettings(): Promise<Result<UserByosStorageSettingsV1 | null, AppError>> { return this.repo.loadByosSettings(); }
+  saveEditorDraft(kind: 'article' | 'book_note', draft: EditorDraftV1): Promise<Result<void, AppError>> { return this.repo.saveDraft(kind, draft); }
+  loadEditorDraft(kind: 'article' | 'book_note'): Promise<Result<EditorDraftV1 | null, AppError>> { return this.repo.loadDraft(kind); }
+  clearEditorDraft(kind: 'article' | 'book_note'): Promise<Result<void, AppError>> { return this.repo.clearDraft(kind); }
+  getLocalManifest(): Promise<Result<SpaceManifestV1 | null, AppError>> { return this.repo.getManifest(); }
+  saveArticleDraft(article: ArticleDocumentV1): Promise<Result<ArticleDocumentV1, AppError>> { return this.repo.upsertArticle(article); }
+  listLocalArticles(): Promise<Result<readonly ArticleDocumentV1[], AppError>> { return this.repo.listArticles(); }
+  saveBookNoteDraft(note: BookNoteDocumentV1): Promise<Result<BookNoteDocumentV1, AppError>> { return this.repo.upsertBookNote(note); }
+  listLocalBookNotes(): Promise<Result<readonly BookNoteDocumentV1[], AppError>> { return this.repo.listBookNotes(); }
+  exportLocalBackup(): Promise<Result<LocalBackupBundleV1, AppError>> { return this.repo.exportBackup(); }
+  importLocalBackup(bundle: unknown): Promise<Result<LocalBackupBundleV1, AppError>> { return this.repo.importBackup(bundle); }
+
+  async hydrateLocalManifest(manifest: SpaceManifestV1): Promise<Result<SpaceManifestV1, AppError>> {
+    const valid = validateSpaceManifestV1(manifest);
+    if (!valid.ok) return valid;
+    const saved = await this.repo.setManifest(valid.value);
+    return saved.ok ? ok(valid.value) : saved;
+  }
+
+  async initOrUpdateSpaceManifest(
+    input: InitLocalSpaceInput
+  ): Promise<Result<PublishSnapshotResult, AppError>> {
+    const account = this.adapter.getCurrentAccount();
+    if (!account) return appErr('HOST_UNAVAILABLE', 'Connect account before initializing space');
+    const existingRes = await this.repo.getManifest();
+    const existing = existingRes.ok ? existingRes.value : null;
+    const unsigned: Omit<SpaceManifestV1, 'signature'> = {
+      schemaVersion: 1,
+      dotName: input.dotName.trim().toLowerCase(),
+      ownerAddress: account.address,
+      personhoodVerified: account.popVerified,
+      personhoodContextAlias: account.contextAlias,
+      encryptionPublicKey: account.x25519PublicKeyHex,
+      profile: input.profile,
+      storageConfig: input.storageConfig,
+      items: existing?.items ?? [],
+      circles: existing?.circles ?? [],
+      ...(input.redirectTo ? { redirectTo: input.redirectTo } : {}),
+      updatedAt: Date.now(),
+    };
+    return this.signAndUploadManifest(unsigned, '');
+  }
+
+  async uploadAttachment(
+    name: string,
+    mimeType: string,
+    bytes: Uint8Array,
+    onProgress?: (percent: number, label: string) => void
+  ): Promise<Result<AttachmentRefV1, AppError>> {
+    const res = await this.driver.putBlob(name, mimeType, bytes, onProgress);
+    if (!res.ok) return res;
+    return ok({
+      name,
+      mimeType,
+      sizeBytes: res.value.byteLength,
+      contentHash: res.value.contentHash,
+      uri: res.value.uri,
+    });
+  }
+
+  async publishArticle(input: PublishArticleInput): Promise<Result<PublishSnapshotResult, AppError>> {
+    const manifestRes = await this.repo.getManifest();
+    const existing = manifestRes.ok ? manifestRes.value?.items.find((i) => i.id === input.article.id) : undefined;
+    const draftRes = await this.repo.upsertArticle(input.article);
+    if (!draftRes.ok) return draftRes;
+    const uploadRes = await this.uploadPayloadWithVisibility(
+      `articles/${input.article.id}.json`, input.article, input.visibility,
+      input.circleId, input.circleRecipients, input.senderPrivateKeyHex, existing?.contentUri
+    );
+    if (!uploadRes.ok) return uploadRes;
+    if (existing?.contentUri && existing.contentUri !== uploadRes.value.uri && this.driver.isByosLive) {
+      void this.driver.deleteUri?.(existing.contentUri).catch(() => null);
+    }
+    const entry: ContentIndexEntryV1 = {
+      id: input.article.id, type: 'article', title: input.article.title, summary: input.summary,
+      tags: input.article.tags, contentHash: uploadRes.value.contentHash, contentUri: uploadRes.value.uri,
+      visibility: input.visibility, ...(input.circleId ? { circleId: input.circleId } : {}),
+      createdAt: existing?.createdAt ?? input.article.createdAt, updatedAt: Date.now(),
+    };
+    return this.appendEntryAndUploadManifest(entry);
+  }
+
+  async publishBookNote(input: PublishBookNoteInput): Promise<Result<PublishSnapshotResult, AppError>> {
+    const draftRes = await this.repo.upsertBookNote(input.bookNote);
+    if (!draftRes.ok) return draftRes;
+    const uploadRes = await this.uploadPayloadWithVisibility(
+      `book-notes/${input.bookNote.id}.json`,
+      input.bookNote,
+      input.visibility,
+      input.circleId,
+      input.circleRecipients,
+      input.senderPrivateKeyHex
+    );
+    if (!uploadRes.ok) return uploadRes;
+    const entry: ContentIndexEntryV1 = {
+      id: input.bookNote.id,
+      type: 'book_note',
+      title: `${input.bookNote.bookTitle} — ${input.bookNote.bookAuthor}`,
+      summary: input.bookNote.markdownReview.slice(0, 200),
+      tags: input.bookNote.tags,
+      contentHash: uploadRes.value.contentHash,
+      contentUri: uploadRes.value.uri,
+      visibility: input.visibility,
+      ...(input.circleId ? { circleId: input.circleId } : {}),
+      createdAt: input.bookNote.createdAt,
+      updatedAt: Date.now(),
+    };
+    return this.appendEntryAndUploadManifest(entry);
+  }
+
+  async deleteContentItem(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {
+    const manifestRes = await this.repo.getManifest();
+    if (!manifestRes.ok || !manifestRes.value) return appErr('INVALID_SCHEMA', 'Local SpaceManifestV1 not initialized');
+    const deletedEntry = manifestRes.value.items.find((i) => i.id === itemId);
+    const remaining = manifestRes.value.items.filter((i) => i.id !== itemId);
+    const cleanup = await cleanupDeletedItemRemoteObjects(this.driver, this.repo, deletedEntry, remaining);
+    await this.repo.removeArticle(itemId);
+    await this.repo.removeBookNote(itemId);
+    const snap = await this.signAndUploadManifest({ ...manifestRes.value, items: remaining, updatedAt: Date.now() }, '');
+    return snap.ok ? ok({ ...snap.value, ...cleanup }) : snap;
+  }
+
+  async migrateAllContentToDriver(
+    newDriver: ExternalContentStorageDriver,
+    newStorageConfig: SpaceStorageConfigV1,
+    onProgress?: (step: string) => void
+  ): Promise<Result<StorageMigrationResult, AppError>> {
+    const manifestRes = await this.repo.getManifest();
+    if (!manifestRes.ok || !manifestRes.value) {
+      return appErr('INVALID_SCHEMA', '尚未初始化个人空间，无法执行存储迁移');
+    }
+    const oldDriver = this.driver;
+    const res = await migrateSpaceStorage({
+      currentManifest: manifestRes.value,
+      oldDriver,
+      newDriver,
+      newStorageConfig,
+      getLocalPayloadById: async (id) => {
+        const aRes = await this.repo.listArticles();
+        const art = aRes.ok ? aRes.value.find((a) => a.id === id) : undefined;
+        if (art) return art;
+        const bRes = await this.repo.listBookNotes();
+        return bRes.ok ? (bRes.value.find((b) => b.id === id) ?? null) : null;
+      },
+      persistAndSignManifest: async (unsigned) => {
+        this.driver = newDriver;
+        const signed = await this.signAndUploadManifest(unsigned, '');
+        if (!signed.ok) {
+          this.driver = oldDriver;
+          return signed;
+        }
+        return ok({ manifest: signed.value.manifest, manifestUri: signed.value.manifestUri });
+      },
+      ...(onProgress ? { onProgress } : {}),
+    });
+    if (!res.ok) this.driver = oldDriver;
+    return res;
+  }
+
+  public async uploadPayloadWithVisibility<T>(
+    pathHint: string, payload: T, visibility: ContentVisibility, circleId?: string,
+    circleRecipients?: readonly CircleRecipientInput[], senderPrivateKeyHex?: string, existingUri?: string
+  ) {
+    const putOpts = existingUri ? { existingUri } : undefined;
+    if (visibility === 'circle' || visibility === 'private') {
+      const effectiveCircleId = visibility === 'private' ? 'private-self' : circleId;
+      if (!effectiveCircleId || !circleRecipients || !senderPrivateKeyHex) {
+        return appErr('DECRYPTION_FAILED', 'Encrypted visibility requires recipients and private key');
+      }
+      const encRes = await encryptForCircle({
+        circleId: effectiveCircleId, plaintext: JSON.stringify(payload), senderPrivateKeyHex, recipients: circleRecipients,
+      });
+      if (!encRes.ok) return encRes;
+      return this.driver.putJson(pathHint, encRes.value, putOpts);
+    }
+    return this.driver.putJson(pathHint, payload, putOpts);
+  }
+
+  public async appendEntryAndUploadManifest(
+    entry: ContentIndexEntryV1
+  ): Promise<Result<PublishSnapshotResult, AppError>> {
+    const manifestRes = await this.repo.getManifest();
+    if (!manifestRes.ok || !manifestRes.value) {
+      return appErr('INVALID_SCHEMA', 'Local SpaceManifestV1 not initialized');
+    }
+    const filtered = manifestRes.value.items.filter((item) => item.id !== entry.id);
+    return this.signAndUploadManifest(
+      { ...manifestRes.value, items: [entry, ...filtered], updatedAt: Date.now() },
+      entry.contentUri
+    );
+  }
+
+  public async signAndUploadManifest(
+    unsignedManifest: Omit<SpaceManifestV1, 'signature'>,
+    contentUri: string
+  ): Promise<Result<PublishSnapshotResult, AppError>> {
+    const sigRes = await this.adapter.signMessage(JSON.stringify(unsignedManifest));
+    if (!sigRes.ok) return sigRes;
+    const signed: SpaceManifestV1 = { ...unsignedManifest, signature: sigRes.value };
+    const validRes = validateSpaceManifestV1(signed);
+    if (!validRes.ok) return validRes;
+    const saveLocal = await this.repo.setManifest(signed);
+    if (!saveLocal.ok) return saveLocal;
+    const uploadManifest = await this.driver.putJson(`${signed.dotName}/space-manifest.json`, signed);
+    if (!uploadManifest.ok) return uploadManifest;
+    return ok({
+      manifest: signed,
+      manifestUri: uploadManifest.value.uri,
+      contentUri: contentUri || uploadManifest.value.uri,
+    });
+  }
+}

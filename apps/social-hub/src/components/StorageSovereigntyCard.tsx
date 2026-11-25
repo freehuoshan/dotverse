@@ -1,0 +1,295 @@
+import React, { useEffect, useState } from 'react';
+import type { R2AuthMode, SpaceManifestV1, StorageDriverType, UserByosStorageSettingsV1 } from '@research/shared-types';
+import type { SocialHubController } from '../services/hub-controller.js';
+import { useI18n } from '../i18n/index.js';
+import { DRIVER_PRESETS } from './byos-presets.js';
+import { StorageSetupWizard } from './StorageSetupWizard.js';
+
+interface StorageSovereigntyCardProps {
+  readonly controller: SocialHubController;
+  readonly activeManifest: SpaceManifestV1 | null;
+  readonly byosSettings: UserByosStorageSettingsV1 | null;
+  readonly chainManifestUri: string | null;
+  readonly onByosChanged: (next: UserByosStorageSettingsV1) => void;
+  readonly onSpaceUpdated: (manifest: SpaceManifestV1) => void;
+}
+
+function detectInitialR2Mode(settings: UserByosStorageSettingsV1 | null): R2AuthMode {
+  if (settings?.r2AuthMode) return settings.r2AuthMode;
+  if (settings?.r2AccessKeyId && settings?.r2SecretAccessKey) return 's3';
+  if (settings?.driverType === 'r2' && settings.uploadEndpoint?.includes('.workers.dev')) return 'worker';
+  return 's3';
+}
+
+export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
+  controller, activeManifest, byosSettings, chainManifestUri, onByosChanged, onSpaceUpdated,
+}) => {
+  const { t, formatError, formatProgress } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const [mode, setMode] = useState<'byos' | 'trial-mirror'>(byosSettings?.mode ?? 'byos');
+  const [driverType, setDriverType] = useState<StorageDriverType>(
+    byosSettings?.driverType ?? activeManifest?.storageConfig.primaryDriver ?? 'r2'
+  );
+  const [r2AuthMode, setR2AuthMode] = useState<R2AuthMode>(() => detectInitialR2Mode(byosSettings));
+  const [gatewayPrefix, setGatewayPrefix] = useState(byosSettings?.publicGatewayPrefix ?? DRIVER_PRESETS.r2.gateway);
+  const [uploadEndpoint, setUploadEndpoint] = useState(
+    byosSettings?.uploadEndpoint ?? (detectInitialR2Mode(byosSettings) === 's3' ? '' : DRIVER_PRESETS.r2.upload)
+  );
+  const [token, setToken] = useState(byosSettings?.authorizationToken ?? '');
+  const [r2AccessKeyId, setR2AccessKeyId] = useState(byosSettings?.r2AccessKeyId ?? '');
+  const [r2SecretAccessKey, setR2SecretAccessKey] = useState(byosSettings?.r2SecretAccessKey ?? '');
+  const [localStats, setLocalStats] = useState({ articles: 0, bookNotes: 0 });
+  const [latestUri, setLatestUri] = useState<string | null>(chainManifestUri);
+  const [backupPreview, setBackupPreview] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  useEffect(() => { setLatestUri(chainManifestUri); }, [chainManifestUri]);
+
+  useEffect(() => {
+    void (async () => {
+      const [aRes, bRes] = await Promise.all([
+        controller.syncEngine.listLocalArticles(),
+        controller.syncEngine.listLocalBookNotes(),
+      ]);
+      setLocalStats({ articles: aRes.ok ? aRes.value.length : 0, bookNotes: bRes.ok ? bRes.value.length : 0 });
+    })();
+  }, [controller, activeManifest]);
+
+  useEffect(() => {
+    if (!byosSettings) return;
+    setMode(byosSettings.mode);
+    setDriverType(byosSettings.driverType);
+    setR2AuthMode(detectInitialR2Mode(byosSettings));
+    setGatewayPrefix(byosSettings.publicGatewayPrefix);
+    setUploadEndpoint(byosSettings.uploadEndpoint ?? '');
+    setToken(byosSettings.authorizationToken ?? '');
+    setR2AccessKeyId(byosSettings.r2AccessKeyId ?? '');
+    setR2SecretAccessKey(byosSettings.r2SecretAccessKey ?? '');
+  }, [byosSettings]);
+
+  const handleSelectDriver = (next: StorageDriverType, nextR2Mode?: R2AuthMode) => {
+    setDriverType(next);
+    setErrMsg(null);
+    const effR2 = next === 'r2' ? (nextR2Mode ?? r2AuthMode) : r2AuthMode;
+    if (next === 'r2' && nextR2Mode) setR2AuthMode(nextR2Mode);
+    setGatewayPrefix(DRIVER_PRESETS[next].gateway);
+    setUploadEndpoint(next === 'r2' && effR2 === 's3' ? '' : DRIVER_PRESETS[next].upload);
+  };
+
+  const handleR2AuthModeChange = (next: R2AuthMode) => {
+    setR2AuthMode(next);
+    setErrMsg(null);
+    if (next === 's3' && uploadEndpoint.includes('.workers.dev')) setUploadEndpoint('');
+    else if (next === 'worker' && (!uploadEndpoint || uploadEndpoint.includes('r2.cloudflarestorage.com'))) {
+      setUploadEndpoint(DRIVER_PRESETS.r2.upload);
+    }
+  };
+
+  const buildSettings = (): UserByosStorageSettingsV1 => {
+    const cleanGateway = driverType === 'ipfs' && !gatewayPrefix.trim() ? DRIVER_PRESETS.ipfs.gateway : gatewayPrefix.trim();
+    const cleanUpload =
+      driverType === 'ipfs' && !uploadEndpoint.trim()
+        ? DRIVER_PRESETS.ipfs.upload
+        : driverType === 'gdrive'
+          ? cleanGateway
+          : uploadEndpoint.trim();
+    const isR2S3 = driverType === 'r2' && r2AuthMode === 's3';
+    return {
+      driverType,
+      mode,
+      publicGatewayPrefix: cleanGateway,
+      ...(cleanUpload ? { uploadEndpoint: cleanUpload } : {}),
+      ...(!isR2S3 && token.trim() ? { authorizationToken: token.trim() } : {}),
+      ...(driverType === 'r2' ? { r2AuthMode } : {}),
+      ...(isR2S3 && r2AccessKeyId.trim() ? { r2AccessKeyId: r2AccessKeyId.trim() } : {}),
+      ...(isR2S3 && r2SecretAccessKey.trim() ? { r2SecretAccessKey: r2SecretAccessKey.trim() } : {}),
+      updatedAt: Date.now(),
+    };
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true); setErrMsg(null); setMsg(t('storage.testBusy'));
+    const res = await controller.testByosConnection(buildSettings());
+    setTesting(false);
+    if (!res.ok) { setMsg(null); setErrMsg(t('storage.testErr', { code: res.error.code, message: formatError(res.error) })); return; }
+    setMsg(t('storage.testOk', { ms: res.value.latencyMs }));
+  };
+
+  const handleAutoProvisionR2 = async (apiToken: string, provisionerEndpoint: string) => {
+    setBusy(true); setErrMsg(null); setMsg(t('storage.r2AutoBusy'));
+    const bucketHint = activeManifest?.dotName ? `dotverse-${activeManifest.dotName.split('.')[0]}` : undefined;
+    const res = await controller.autoProvisionCloudflareR2({
+      apiToken,
+      provisionerEndpoint,
+      ...(bucketHint ? { bucketName: bucketHint } : {}),
+      onProgress: (step) => setMsg(formatProgress(step)),
+    });
+    setBusy(false);
+    if (!res.ok) { setMsg(null); setErrMsg(t('storage.r2AutoErr', { code: res.error.code, message: formatError(res.error) })); return; }
+    const { provisioned, latencyMs } = res.value;
+    setDriverType('r2'); setR2AuthMode('s3');
+    setGatewayPrefix(provisioned.settings.publicGatewayPrefix);
+    setUploadEndpoint(provisioned.settings.uploadEndpoint ?? '');
+    setR2AccessKeyId(provisioned.settings.r2AccessKeyId ?? '');
+    setR2SecretAccessKey(provisioned.settings.r2SecretAccessKey ?? '');
+    onByosChanged(provisioned.settings);
+    setMsg(t('storage.r2AutoDone', { bucket: provisioned.bucketName, gateway: provisioned.settings.publicGatewayPrefix, ms: latencyMs }));
+  };
+
+  const handleSaveConfig = async () => {
+    setBusy(true); setErrMsg(null);
+    const res = await controller.configureByosStorage(buildSettings());
+    setBusy(false);
+    if (!res.ok) { setErrMsg(t('storage.errSave', { code: res.error.code, message: formatError(res.error) })); return; }
+    onByosChanged(res.value);
+    setMsg(res.value.mode === 'byos'
+      ? t('storage.savedByos', { driver: res.value.driverType.toUpperCase(), gateway: res.value.publicGatewayPrefix })
+      : t('storage.savedTrial'));
+  };
+
+  const handleMigrateAll = async () => {
+    setBusy(true); setErrMsg(null); setMsg(t('storage.migratingInit'));
+    const settings = buildSettings();
+    const res = await controller.migrateStorageBackend(settings, (step) => setMsg(formatProgress(step)));
+    setBusy(false);
+    if (!res.ok) { setMsg(null); setErrMsg(t('storage.errMigrate', { code: res.error.code, message: formatError(res.error) })); return; }
+    onByosChanged(settings);
+    onSpaceUpdated(res.value.manifest);
+    setLatestUri(res.value.manifestUri);
+    setMsg(t('storage.migratedDone', { count: res.value.migratedCount, gateway: settings.publicGatewayPrefix, uri: res.value.manifestUri }));
+  };
+
+  const handleDownloadBackup = async () => {
+    const res = await controller.syncEngine.exportLocalBackup();
+    if (!res.ok) { setErrMsg(formatError(res.error)); return; }
+    const jsonText = JSON.stringify(res.value, null, 2);
+    setBackupPreview(jsonText);
+    try {
+      const url = URL.createObjectURL(new Blob([jsonText], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = `dotverse-backup-${activeManifest?.dotName ?? 'local'}-${Date.now()}.json`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch { /* sandbox iframe may block blob download; inline preview remains visible */ }
+    setMsg(t('storage.backupExported', { articles: res.value.articles.length, notes: res.value.bookNotes.length }));
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErrMsg(null);
+    try {
+      const res = await controller.syncEngine.importLocalBackup(JSON.parse(await file.text()) as unknown);
+      if (!res.ok) { setErrMsg(t('storage.errImport', { code: res.error.code, message: formatError(res.error) })); return; }
+      if (res.value.manifest) onSpaceUpdated(res.value.manifest);
+      setLocalStats({ articles: res.value.articles.length, bookNotes: res.value.bookNotes.length });
+      setMsg(t('storage.backupImported', { articles: res.value.articles.length, notes: res.value.bookNotes.length }));
+    } catch { setErrMsg(t('storage.errParseBackup')); } finally { e.target.value = ''; }
+  };
+
+  const isByosActive = byosSettings?.mode === 'byos';
+  const currentGateway = byosSettings?.publicGatewayPrefix ?? activeManifest?.storageConfig.publicGatewayPrefix ?? t('storage.notConfigured');
+
+  return (
+    <aside className="clean-card storage-card sovereignty-rail">
+      <div className="sovereignty-head">
+        <div className="section-label" style={{ marginBottom: 0 }}>{t('storage.title')}</div>
+        <span className={isByosActive ? 'status-dot ok' : 'status-dot muted'} />
+      </div>
+
+      <div className="sovereignty-primary-box">
+        <span className="stat-label">{t('storage.currentLabel')}</span>
+        <strong className={isByosActive ? 'stat-ok' : 'stat-warn'}>
+          {isByosActive ? t('storage.byosActive', { driver: byosSettings.driverType.toUpperCase() }) : t('storage.trialActive')}
+        </strong>
+        <span className="stat-sub" title={currentGateway}>{currentGateway}</span>
+      </div>
+
+      <div className="sovereignty-metrics-row">
+        <div className="storage-stat-box">
+          <span className="stat-label">{t('storage.localCopyLabel')}</span>
+          <strong>{t('storage.localCopyStats', { articles: localStats.articles, notes: localStats.bookNotes })}</strong>
+        </div>
+        <div className="storage-stat-box">
+          <span className="stat-label">{t('storage.chainPointerLabel')}</span>
+          <strong className="clip-one-line">{activeManifest ? activeManifest.dotName : t('storage.notActivated')}</strong>
+          <span className="stat-sub clip-one-line" title={latestUri ?? ''}>{latestUri ? `${latestUri.slice(0, 26)}...` : t('storage.lightIndexHint')}</span>
+        </div>
+      </div>
+
+      <div className="sovereignty-actions">
+        <button type="button" className="btn-secondary-sm full" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? t('storage.toggleCollapse') : t('storage.toggleExpand')}
+        </button>
+        <div className="sovereignty-backup-row">
+          <button type="button" className="btn-ghost-xs" onClick={() => void handleDownloadBackup()}>{t('storage.downloadBackup')}</button>
+          <label className="btn-ghost-xs" style={{ cursor: 'pointer' }}>
+            {t('storage.importBackup')}
+            <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => void handleImportBackup(e)} />
+          </label>
+        </div>
+      </div>
+
+      {msg && <div className="alert-ok" style={{ marginTop: 12 }}>{msg}</div>}
+      {errMsg && <div className="alert-warn" style={{ marginTop: 12 }}>{errMsg}</div>}
+      {backupPreview && (
+        <div className="backup-preview">
+          <div className="space-modal-header">
+            <strong>{t('storage.backupPreviewTitle')}</strong>
+            <button type="button" className="btn-link" style={{ color: '#cbd5e1' }} onClick={() => setBackupPreview(null)}>{t('action.collapse')}</button>
+          </div>
+          <pre>{backupPreview}</pre>
+        </div>
+      )}
+
+      {expanded && (
+        <div className="byos-config-drawer">
+          <div className="segmented" style={{ marginBottom: 12 }}>
+            <button type="button" className={mode === 'byos' ? 'seg-btn active' : 'seg-btn'} onClick={() => setMode('byos')}>{t('storage.modeByos')}</button>
+            <button type="button" className={mode === 'trial-mirror' ? 'seg-btn active' : 'seg-btn'} onClick={() => setMode('trial-mirror')}>{t('storage.modeTrial')}</button>
+          </div>
+
+          {mode === 'byos' && (
+            <StorageSetupWizard
+              driverType={driverType}
+              r2AuthMode={r2AuthMode}
+              gatewayPrefix={gatewayPrefix}
+              uploadEndpoint={uploadEndpoint}
+              token={token}
+              r2AccessKeyId={r2AccessKeyId}
+              r2SecretAccessKey={r2SecretAccessKey}
+              busy={busy || testing}
+              onSelectDriver={handleSelectDriver}
+              onR2AuthModeChange={handleR2AuthModeChange}
+              onGatewayPrefixChange={setGatewayPrefix}
+              onUploadEndpointChange={setUploadEndpoint}
+              onTokenChange={setToken}
+              onR2AccessKeyIdChange={setR2AccessKeyId}
+              onR2SecretAccessKeyChange={setR2SecretAccessKey}
+              onAutoProvisionR2={handleAutoProvisionR2}
+              onCopied={setMsg}
+            />
+          )}
+
+          <div className="sovereignty-drawer-btns">
+            {mode === 'byos' && (
+              <button type="button" data-testid="test-storage-btn" className="btn-ghost-xs full" disabled={busy || testing} onClick={() => void handleTestConnection()}>
+                {testing ? t('storage.testBusy') : t('storage.testBtn')}
+              </button>
+            )}
+            <button type="button" className="btn-secondary-sm full" disabled={busy || testing} onClick={() => void handleSaveConfig()}>
+              {busy ? t('storage.saveBusy') : t('storage.saveBtn')}
+            </button>
+            {activeManifest && (
+              <button type="button" className="btn-primary-sm full" disabled={busy || testing} onClick={() => void handleMigrateAll()}>
+                {busy ? t('storage.migrateBusy') : t('storage.migrateBtn')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+};
