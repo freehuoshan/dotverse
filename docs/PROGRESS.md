@@ -79,3 +79,17 @@
 ## 5. 里程碑收官状态（All Milestones Complete）
 
 * 三阶段重对齐路线（M1 `v0.7.0` → M2 `v0.8.0` → M3 `v0.9.0`）及 `docs/FEATURE_TRACKER.md` 全部 **25/25 项功能** 已 100% 完成开发、单测、真实 `0.29.0` Desktop Host E2E 验证并原地部署至 `dotversehub30.dot`。
+
+## 6. 2026-11-26 续作计划与验证基线
+
+1. **先收尾 Phase 2B（`T-06` / `F-14`、`F-15`）。** `3aa246f` 已接入 `ManifestConflictModal`、`PendingSyncBar` 和 `syncPendingManifestToChain`，并添加 `apps/social-hub/test/v2-conflict-modal.test.tsx`。在该提交上执行 `npm run verify:local`，构建、类型检查和 **79/79** 本地测试通过。当前同步入口使用本机的 `lastSyncedManifestUri` 做探测。优先用两份独立本地会话复现设备 B 已把链上指针改到新 URI 的场景，验证设备 A 同步时读到最新版并阻断覆盖；同时覆盖远端再次更新、取消保留待同步状态、合并保留两端内容和强制覆盖后的签名与版本号。
+2. **恢复 Desktop Host 验收和单域名发布。** 当前检出缺少 `scratch/host-e2e`，先恢复或重建固定 `@parity/truapi-host@0.29.0` 的 Playwright 测试环境，点击合并、强制覆盖和取消，断言弹窗与结果在视口内，验证最终链上指针。使用 `apps/social-hub/polkadot-app-deploy.config.ts` 的单包发布配置。验收后建议将此修复单独发布为 `v1.9.2`，回读 `contenthash`、`appVersion`、网关 HTTP 200 和 Desktop 加载的 JS 哈希，登记 CID 与区块回执。
+3. **并行补齐 Phase 2A 真机证据（`T-01`、`T-03` / `F-16`、`F-17`、`F-18`）。** `V-02` 在 Android 真机验证域名授权的同意、拒绝与持久性。`V-06` 用独立 R2 测试桶及其 HTTPS 自定义域验证 S3 上传、公开读取、CORS 对 `ETag` 的暴露和探针清理。`V-07` 补测 Desktop 点击自定义域发现卡后仅触发一次授权的路径。逐项记录设备、域名和运行结果。
+4. **按需启动 Phase 2D（`V-08` → `T-09` → `T-10` / `F-16`、`F-17`，目标 `v2.0.0`）。** 先明确 `AGENTS.md` 静态白名单红线与 ADR-006 动态 Host 授权的适用范围。当前 manifest 和守卫实际列出 14 条静态模式，`AGENTS.md` 写的是 11 条。以符合项目红线的真实 HTTPS `ps-node` 完成认领、挑战登录、上传、发布与公开验签。联调通过后，先更新 `DATA_SCHEMAS.md` 与共享类型，再复用现有节点协议接入存储驱动；会话令牌仅存内存，用能力字段驱动 UI 和 `ps-node ↔ R2` 迁移预检。完成高级入口、离线与委托过期行为，跑通 `VAT-15`～`VAT-18` 后原地发布。
+
+## 7. 2026-11-26 续作结果
+
+- **Phase 2B `T-06`（`F-14`、`F-15`）**。`pending-chain-sync.ts` 的 `readWorkspaceRemoteConflict` 按当前空间的 namehash 读取 `SpaceRegistry` 最新指针，绕过清单缓存；指针换址且两端版本号相同也会提示冲突。用户处理过的远端快照以 URI 与指纹记录在 `PendingChainSyncStateV1`，远端再次更新会重新提示。`conflict-ops.ts` 在同一串行操作内读取本机清单、保存冲突处理结果和登记待同步状态。`App.tsx`、`ManifestConflictModal.tsx` 及中英错误词典已同步。
+- **本地构建与自动化**。`npm run verify:local` 构建、类型检查和 79/79 测试通过。`npm ci --prefix scratch/host-e2e --offline` 成功，`npm test --prefix scratch/host-e2e` 在系统 Chromium 上运行固定 `@parity/truapi-host@0.29.0`，4/4 通过。覆盖取消后保留待同步、合并、强制覆盖、导航日志和发现页授权允许／拒绝。测试用真实 Rust-WASM 协议运行时，链状态与外域 JSON 由夹具控制。`v2-conflict-modal.test.tsx` 另覆盖冲突期间远端再更新和同步后的指针回读。
+- **真实宿主与线上回读**。Desktop Dev `0.1.4-rc.3` 线上四页签与五项交互通过，0 异常、0 控制台错误、0 网络错误，JS `index-Bf-N0LPr.js`。主域和应用子域的 DotNS `contenthash` 均回读到 `v1.9.1` 的 CID，公开网关 HTTP 200。Android Dev build 66 四页签与五项交互通过，加载 `index-BwhGwOiM.js`，刷新忽略缓存后仍相同，巡检记录 2 个控制台错误、19 个网络错误。两个真机的外域权限探针均返回 `granted`，会话内重复调用仍返回 `granted`。Android 真机拒绝和重启后的持久性仍无证据，拒绝由 0.29.0 自动化覆盖。
+- **当前阻塞及接续**。发布前继续完成新构建在真实 Devnet 的双会话链上冲突验收，并查明 Android 构建差异和 RPC／网关错误。`V-06` 仍需绑定自定义域的 R2 测试桶，且清单 Schema 仍按静态白名单拒绝自定义网关前缀和正文 URI。Phase 2D 已核对上游 `personal-space@c6b38e3` 的 OpenAPI 3.1；`cargo test --locked -p ps-node` 在 macOS 编译至 Linux 专用 `ioctl_ficlone` 失败。先确定静态白名单与动态 Host 授权的边界并取得合规的 Linux HTTPS 测试节点，再做 `V-08` → `T-09` → `T-10`。线上仍为 `v1.9.1`。

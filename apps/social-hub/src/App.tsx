@@ -64,8 +64,9 @@ const AppInner: React.FC = () => {
     setRestoredDotName(synced.restoredFromChain && synced.manifest ? synced.manifest.dotName : null);
     setManifestConflict(null);
     if (synced.manifest) {
-      void controller.checkRemoteManifestConflict(synced.chainManifestUri).then((c) => {
-        if (c) setManifestConflict(c);
+      const account = controller.adapter.getCurrentAccount()?.address;
+      void controller.checkRemoteManifestConflict().then((c) => {
+        if (c && account === controller.adapter.getCurrentAccount()?.address) setManifestConflict(c);
       });
     }
   };
@@ -74,7 +75,7 @@ const AppInner: React.FC = () => {
     if (!manifestConflict) return;
     setResolvingConflict(true);
     setConflictErr(null);
-    const res = await controller.resolveRemoteManifestConflict(strategy, manifestConflict.remoteManifest);
+    const res = await controller.resolveRemoteManifestConflict(strategy, manifestConflict);
     setResolvingConflict(false);
     if (!res.ok) {
       setConflictErr(formatError(res.error));

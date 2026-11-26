@@ -84,7 +84,7 @@ export interface ExternalContentStorageDriver {
     onProgress?: BlobUploadProgressCallback,
     options?: PutBlobOptions
   ): Promise<Result<StoredObjectReceipt, AppError>>;
-  getJson<T>(uri: string, expectedHash?: string): Promise<Result<T, AppError>>;
+  getJson<T>(uri: string, expectedHash?: string, options?: { readonly fresh?: boolean }): Promise<Result<T, AppError>>;
   deleteUri?(uri: string): Promise<Result<RemoteDeleteOutcome, AppError>>;
   testConnection(): Promise<Result<{ readonly latencyMs: number; readonly mode: 'byos-live' | 'trial-mirror' }, AppError>>;
 }
@@ -217,12 +217,12 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
     return ok({ uri: httpRes.value, contentHash, byteLength: totalBytes, storageBackend: 'byos-http' });
   }
 
-  async getJson<T>(uri: string, expectedHash?: string): Promise<Result<T, AppError>> {
+  async getJson<T>(uri: string, expectedHash?: string, options?: { readonly fresh?: boolean }): Promise<Result<T, AppError>> {
     const cleanUri = uri.trim();
     const uriCheck = await this.ensureOriginAllowed(cleanUri);
     if (!uriCheck.ok) return uriCheck;
 
-    const cached = readPersistentGatewayCache(cleanUri);
+    const cached = options?.fresh ? null : readPersistentGatewayCache(cleanUri);
     if (cached !== null && (!expectedHash || computeContentSha256(cached) === expectedHash)) {
       try { return ok(JSON.parse(cached) as T); } catch (cause) { return appErr('INVALID_SCHEMA', `Invalid JSON at URI: ${cleanUri}`, cause); }
     }
@@ -238,7 +238,7 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
         const timeoutMs = cleanUri.includes('script.google.com') ? 8000 : 4500;
         const resp = await globalThis.fetch(cleanUri, {
           method: 'GET', headers: { Accept: 'application/json' }, redirect: 'follow',
-          ...(expectedHash ? { cache: 'no-store' as RequestCache } : {}),
+          ...(expectedHash || options?.fresh ? { cache: 'no-store' as RequestCache } : {}),
           ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
         });
         if (resp.ok) {

@@ -5,22 +5,20 @@ import {
   type Result,
   type SpaceManifestV1,
 } from '@research/shared-types';
-import { isSameAccountAddress, type PolkadotProductAdapter } from '@research/sdk-adapter';
+import type { PolkadotProductAdapter } from '@research/sdk-adapter';
 import {
-  detectRemoteManifestConflict,
   mergeConflictingManifests,
   type LocalFirstSyncEngine,
   type PublishSnapshotResult,
 } from '@research/storage-drivers';
-import { createDriverByType } from './content-reader.js';
-import { loadPendingChainSync, recordPendingManifestChange } from './pending-chain-sync.js';
-
-export interface ManifestConflictState {
-  readonly localManifest: SpaceManifestV1;
-  readonly remoteManifest: SpaceManifestV1;
-  readonly localSeq: number;
-  readonly remoteSeq: number;
-}
+import {
+  identifyRemoteManifest,
+  loadPendingChainSync,
+  readWorkspaceRemoteConflict,
+  recordPendingManifestChange,
+  type ManifestConflictState,
+} from './pending-chain-sync.js';
+export type { ManifestConflictState } from './pending-chain-sync.js';
 
 export type ConflictResolutionStrategy = 'merge' | 'force-local';
 
@@ -37,77 +35,43 @@ export async function probeWorkspaceRemoteConflict(
   const localManifest = localRes.ok ? localRes.value : null;
   if (!localManifest) return null;
 
-  let remoteUri = preferredRemoteUri?.trim() || '';
-  if (!remoteUri) {
-    const account = adapter.getCurrentAccount();
-    if (account) {
-      const listRes = await adapter.chain.listSpaceRecords().catch(() => null);
-      if (listRes && listRes.ok) {
-        const owned = listRes.value
-          .filter(
-            (r) =>
-              isSameAccountAddress(r.owner, account.address) &&
-              r.dotName.toLowerCase() === localManifest.dotName.toLowerCase()
-          )
-          .sort((a, b) => b.updatedAt - a.updatedAt)[0];
-        if (owned?.manifestUri) remoteUri = owned.manifestUri;
-      }
-    }
-  }
-  if (!remoteUri) {
-    const pending = await loadPendingChainSync(syncEngine);
-    remoteUri = pending.lastSyncedManifestUri ?? '';
-  }
-  if (!remoteUri) return null;
-
-  const reader = createDriverByType(localManifest.storageConfig.primaryDriver, adapter);
-  const checkRes = await detectRemoteManifestConflict({
-    driver: reader,
-    remoteManifestUri: remoteUri,
-    localManifest,
-    timeoutMs: 3000,
-  });
-  if (!checkRes.ok || !checkRes.value.conflict || !checkRes.value.remoteManifest) return null;
-
-  return {
-    localManifest,
-    remoteManifest: checkRes.value.remoteManifest,
-    localSeq: checkRes.value.localSeq,
-    remoteSeq: checkRes.value.remoteSeq,
-  };
+  const pending = await loadPendingChainSync(syncEngine);
+  const checked = await readWorkspaceRemoteConflict(adapter, localManifest, pending, preferredRemoteUri);
+  return checked.ok ? checked.value : null;
 }
 
 /** Resolves a detected multi-device manifest conflict by merging both devices' items or forcing local overwrite. */
 export async function resolveWorkspaceRemoteConflict(
   syncEngine: LocalFirstSyncEngine,
   strategy: ConflictResolutionStrategy,
-  remoteManifest: SpaceManifestV1
+  { remoteManifest, remoteManifestUri }: Pick<ManifestConflictState, 'remoteManifest' | 'remoteManifestUri'>
 ): Promise<Result<PublishSnapshotResult, AppError>> {
-  const localRes = await syncEngine.getLocalManifest();
-  if (!localRes.ok || !localRes.value) {
-    return appErr('INVALID_SCHEMA', 'Local SpaceManifestV1 not initialized');
-  }
-  const local = localRes.value;
-  let nextUnsigned: Omit<SpaceManifestV1, 'signature'>;
-  if (strategy === 'merge') {
-    nextUnsigned = mergeConflictingManifests(local, remoteManifest);
-  } else {
-    const { signature: _sig, ...rest } = local;
-    nextUnsigned = {
-      ...rest,
-      manifestSeq: Math.max(local.manifestSeq ?? 0, remoteManifest.manifestSeq ?? 0) + 1,
-      updatedAt: Math.max(Date.now(), local.updatedAt, remoteManifest.updatedAt),
-    };
-  }
-  const snapRes = await syncEngine.runSerialized(() =>
-    syncEngine.signAndUploadManifest(nextUnsigned, '')
-  );
-  if (!snapRes.ok) return snapRes;
-  await recordPendingManifestChange(
-    syncEngine,
-    snapRes.value.manifestUri,
-    snapRes.value.manifest.profile.interests.slice(0, 4),
-    1
-  );
-  return ok(snapRes.value);
+  return syncEngine.runSerialized(async () => {
+    const localRes = await syncEngine.getLocalManifest();
+    if (!localRes.ok || !localRes.value) {
+      return appErr('INVALID_SCHEMA', 'Local SpaceManifestV1 not initialized');
+    }
+    const local = localRes.value;
+    if (local.dotName.toLowerCase() !== remoteManifest.dotName.toLowerCase()) {
+      return appErr('INVALID_SCHEMA', 'Remote manifest belongs to a different space');
+    }
+    const { signature: _sig, ...localUnsigned } = local;
+    const nextUnsigned: Omit<SpaceManifestV1, 'signature'> = strategy === 'merge'
+      ? mergeConflictingManifests(local, remoteManifest)
+      : {
+          ...localUnsigned,
+          manifestSeq: Math.max(local.manifestSeq ?? 0, remoteManifest.manifestSeq ?? 0) + 1,
+          updatedAt: Math.max(Date.now(), local.updatedAt, remoteManifest.updatedAt),
+        };
+    const snapRes = await syncEngine.signAndUploadManifest(nextUnsigned, '');
+    if (!snapRes.ok) return snapRes;
+    await recordPendingManifestChange(
+      syncEngine,
+      snapRes.value.manifestUri,
+      snapRes.value.manifest.profile.interests.slice(0, 4),
+      1,
+      identifyRemoteManifest(remoteManifestUri, remoteManifest)
+    );
+    return ok(snapRes.value);
+  });
 }

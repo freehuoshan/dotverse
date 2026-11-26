@@ -1,10 +1,69 @@
 import { appErr, ok, type AppError, type Result, type SpaceManifestV1 } from '@research/shared-types';
-import type { DotnsBindingService } from '@research/sdk-adapter';
 import {
+  computeNamehash,
+  isSameAccountAddress,
+  type DotnsBindingService,
+  type PolkadotProductAdapter,
+} from '@research/sdk-adapter';
+import {
+  computeContentSha256,
   detectRemoteManifestConflict,
   type LocalFirstSyncEngine,
   type PendingChainSyncStateV1,
 } from '@research/storage-drivers';
+import { createDriverByType } from './content-reader.js';
+
+export interface ManifestConflictState {
+  readonly localManifest: SpaceManifestV1;
+  readonly remoteManifest: SpaceManifestV1;
+  readonly remoteManifestUri: string;
+  readonly localSeq: number;
+  readonly remoteSeq: number;
+}
+
+export function identifyRemoteManifest(uri: string, manifest: SpaceManifestV1) {
+  return { uri, fingerprint: computeContentSha256(JSON.stringify(manifest)) };
+}
+
+export async function readWorkspaceRemoteConflict(
+  adapter: PolkadotProductAdapter,
+  localManifest: SpaceManifestV1,
+  pending: PendingChainSyncStateV1,
+  preferredRemoteUri?: string | null
+): Promise<Result<ManifestConflictState | null, AppError>> {
+  let remoteManifestUri = preferredRemoteUri?.trim() || '';
+  if (!remoteManifestUri) {
+    const node = computeNamehash(localManifest.dotName);
+    if (!node.ok) return node;
+    const record = await adapter.chain.getSpaceRecord(node.value);
+    if (!record.ok) return record;
+    const account = adapter.getCurrentAccount();
+    if (record.value && account && isSameAccountAddress(record.value.owner, account.address)) {
+      remoteManifestUri = record.value.manifestUri;
+    }
+  }
+  remoteManifestUri ||= pending.lastSyncedManifestUri ?? '';
+  if (!remoteManifestUri || remoteManifestUri === pending.pendingManifestUri) return ok(null);
+
+  const checked = await detectRemoteManifestConflict({
+    driver: createDriverByType(localManifest.storageConfig.primaryDriver, adapter),
+    remoteManifestUri,
+    localManifest,
+    requireFreshRemote: true,
+    isConflict: (remote) => {
+      const resolved = pending.resolvedRemoteManifest;
+      if (resolved?.uri === remoteManifestUri) {
+        return resolved.fingerprint !== identifyRemoteManifest(remoteManifestUri, remote).fingerprint;
+      }
+      const pointerMoved = pending.lastSyncedManifestUri !== null &&
+        remoteManifestUri !== pending.lastSyncedManifestUri;
+      return pointerMoved || (remote.manifestSeq ?? 0) > (localManifest.manifestSeq ?? 0);
+    },
+  });
+  if (!checked.ok) return checked;
+  const { remoteManifest, localSeq, remoteSeq } = checked.value;
+  return ok(remoteManifest ? { localManifest, remoteManifest, remoteManifestUri, localSeq, remoteSeq } : null);
+}
 
 export const EMPTY_PENDING_SYNC: PendingChainSyncStateV1 = {
   pendingManifestUri: null,
@@ -32,17 +91,20 @@ export async function recordPendingManifestChange(
   syncEngine: LocalFirstSyncEngine,
   manifestUri: string,
   tags: readonly string[] = [],
-  deltaCount = 1
+  deltaCount = 1,
+  resolvedRemoteManifest?: PendingChainSyncStateV1['resolvedRemoteManifest']
 ): Promise<PendingChainSyncStateV1> {
   const prev = await loadPendingChainSync(syncEngine);
   const supersededPending = prev.pendingManifestUri;
   const mergedTags = Array.from(new Set([...prev.pendingTags, ...tags])).slice(0, 12);
+  const resolved = resolvedRemoteManifest ?? prev.resolvedRemoteManifest;
   const next: PendingChainSyncStateV1 = {
     pendingManifestUri: manifestUri,
     pendingCount: prev.pendingCount + Math.max(1, deltaCount),
     lastSyncedManifestUri: prev.lastSyncedManifestUri,
     lastSyncedAt: prev.lastSyncedAt,
     pendingTags: mergedTags,
+    ...(resolved ? { resolvedRemoteManifest: resolved } : {}),
   };
   await syncEngine.getLocalRepo().savePendingSyncState(next);
   if (
@@ -83,6 +145,7 @@ export async function markManifestSyncedOnChain(
 }
 
 export async function syncPendingManifestToChain(
+  adapter: PolkadotProductAdapter,
   syncEngine: LocalFirstSyncEngine,
   bindingService: DotnsBindingService
 ): Promise<Result<ChainSyncReceipt, AppError>> {
@@ -92,27 +155,17 @@ export async function syncPendingManifestToChain(
     return appErr('INVALID_SCHEMA', '请先在「我的空间」激活你的 .dot 个人空间');
   }
   const prev = await loadPendingChainSync(syncEngine);
-  if (prev.lastSyncedManifestUri) {
-    const conflictRes = await detectRemoteManifestConflict({
-      driver: syncEngine.getStorageDriver(),
-      remoteManifestUri: prev.lastSyncedManifestUri,
-      localManifest: manifest,
-      timeoutMs: 3000,
-    });
-    if (conflictRes.ok && conflictRes.value.conflict && conflictRes.value.remoteManifest) {
-      return appErr(
-        'VERSION_CONFLICT',
-        `检测到另一台设备已更新目录（远端 #${conflictRes.value.remoteSeq} > 本机 #${conflictRes.value.localSeq}），请先合并后再同步`,
-        {
-          localManifest: manifest,
-          remoteManifest: conflictRes.value.remoteManifest,
-          localSeq: conflictRes.value.localSeq,
-          remoteSeq: conflictRes.value.remoteSeq,
-        },
-        'err.versionConflict',
-        { localSeq: conflictRes.value.localSeq, remoteSeq: conflictRes.value.remoteSeq }
-      );
-    }
+  const conflictRes = await readWorkspaceRemoteConflict(adapter, manifest, prev);
+  if (!conflictRes.ok) return conflictRes;
+  if (conflictRes.value) {
+    const { localSeq, remoteSeq } = conflictRes.value;
+    return appErr(
+      'VERSION_CONFLICT',
+      `检测到另一台设备已更新目录（远端 #${remoteSeq}，本机 #${localSeq}），请先处理冲突再同步`,
+      conflictRes.value,
+      'err.versionConflict',
+      { localSeq, remoteSeq }
+    );
   }
   let targetUri = prev.pendingManifestUri;
   let activeManifest = manifest;

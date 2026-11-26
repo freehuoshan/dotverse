@@ -21,12 +21,12 @@
 | ID | 状态 | 实测日期 | 宿主与版本 | 实测结论与局限 |
 | :--- | :--- | :--- | :--- | :--- |
 | `V-01` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 触发非白名单域 `https://example.com/upload` 连通性测试：宿主优雅返回 `host-unavailable`（无崩溃/无阻塞）且 Electron webview 实际放行该自定义 HTTPS 域直连（收到真实 Cloudflare `HTTP 405`），证明 `0.1.4-rc.3` 兼容自定义外域 |
-| `V-02` | ⚪ 待 Android 真机 | — | — | 本轮无 USB 连接的 Android 设备；待 Android 接入后复验 |
+| `V-02` | 🟡 Android 真机已验证同意路径 | 2026-11-26 | Redmi K30 5G，Android 12，Polkadot Dev 1.0.0 build 66 | `requestPermission(Remote)` 探针返回 `granted`，会话内重复调用成功；真机拒绝与重启持久性待测 |
 | `V-03` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 真实 `52 MiB`（`54,525,952 B`）视频 `1 MiB` 流式哈希 ~3s；第 1 片 20 MiB `200 OK` (6.5s) 后点击 `⏸` 暂停，重选同文件 **0 次新建 UploadId、跳过第 1 片** 仅传第 2/3 片并 `Complete 200 OK` (418ms)，公网 R2 `HEAD` 返回 `200 OK`, `Content-Length: 54525952`, `ETag: "149989946994c4da83ae037eb90ce346-3"` |
 | `V-04` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 52 MiB 上传第 1 片传输中点击 `✕` 取消：立即中止第 1 片 `PUT` 并发出 SigV4 `DELETE ?uploadId=***`，真实 Cloudflare R2 返回 **`HTTP 204 No Content` (976ms)**，UI 提示已清理云端未合并分片 |
 | `V-05` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + Node CLI | 线上构建 `index-Bf-N0LPr.js` gzip `422.80 kB`（较 `v1.8.0` 增量 `~31 KB < 80 KB` 预算）；真机发布短帖通过 Host `deriveEntropy` 0 弹窗自动签出 `dotverse-jcs-ed25519-v2`（全流程含 R2 上传 `4.03s`），导出离线备份经零依赖 `scripts/verify-backup.mjs` 返回 `signatureLevel: "verified-v2"`，篡改 1 字节精准拦截 |
 | `V-06` | ⚪ 待自定义域 R2 | — | — | 实测 `*.r2.dev` 桶已验证 `Access-Control-Expose-Headers: ETag` 与分片读写正常；待用户为 R2 桶绑定自有自定义域名时补充复验 |
-| `V-07` | 🟡 首页已实测 | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 真机打开 `polkadot://app.dotversehub30.dot/` 发现广场 `0` 弹窗、`0` 异常、`0` 网络错误；非白名单域延迟授权占位卡由 `v2-phase2a-discover-origin.test.ts` 自动化覆盖 |
+| `V-07` | 🟡 线上首页与受控 Host 点击已验证 | 2026-11-26 | Polkadot Desktop Dev `0.1.4-rc.3` / Rust-WASM Host `0.29.0` | 线上发现广场 0 异常、0 网络错误。浏览器夹具验证初次渲染零授权请求，点击后仅一次权限请求，同意加载清单、拒绝保留重试；真实 Devnet 自定义域卡片点击待补 |
 | `V-08` | ⚪ 待实测 | — | — | Phase 2D 前置：DotVerse 直连真实 `ps-node` HTTPS 节点联调 |
 
 ---
@@ -151,3 +151,11 @@
 * **发现的偏差或残留局限：** （如实记录，绝不隐藏）
 * **Git Commit / Tag：** `<short-sha>`
 ```
+
+### 2026-11-26 — Phase 2B 同步冲突回归与 Phase 2A 真机复验
+
+- `T-06` 在 `readWorkspaceRemoteConflict` 读取 `SpaceRegistry` 最新指针，对同版本号换址、冲突处理期间远端再次更新和成功同步后的指针做回归。`npm run verify:local` 79/79，通过构建和类型检查。
+- `scratch/host-e2e` 已重建，固定 `@parity/truapi-host@0.29.0`。Chromium 4/4 通过，覆盖关闭／保留待同步、合并、强制覆盖、跨域导航日志及发现页授权允许和拒绝。链状态与外域响应使用测试夹具，真实 Devnet 双会话冲突仍待测。
+- 真实 Desktop `npm run qa:patrol` 加载 `index-Bf-N0LPr.js`，四页签与五项互动通过，0 异常、0 console.error、0 网络错误。Android build 66 的四页签与五项互动通过，加载 `index-BwhGwOiM.js`，忽略缓存刷新仍同，巡检有 2 个控制台错误和 19 个网络错误。两台设备在当前会话均返回 `Remote: granted`，Android 的拒绝和持久性仍需实测。
+- 主域与应用子域均回读到历史 `v1.9.1` CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，公开网关 HTTP 200。当前候选未发布。
+- `V-06` 仍需 R2 自定义域测试桶，`validateSpaceManifestV1` 的静态 URL 校验也需与 ADR-006 的动态策略对齐。`V-08` 已核对 `personal-space@c6b38e3` 的 OpenAPI 3.1。上游 `cargo test --locked -p ps-node` 在 macOS 因 Linux 专用 `ioctl_ficlone` 无法编译，尚需符合项目授权边界的 Linux HTTPS 测试节点。

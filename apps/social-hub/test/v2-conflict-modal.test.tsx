@@ -30,8 +30,7 @@ describe('V2.0 Multi-Device Conflict Detection & Resolution UI (ADR-009 / VF-22 
     expect(postA.ok).toBe(true);
     if (!postA.ok) return;
 
-    // Simulate Device B writing a newer manifest (seq = 5) at the remote chain pointer URI
-    const remoteManifestUri = bound.value.snapshot.manifestUri;
+    // Device B publishes independently and moves the shared registry pointer to a different object.
     const remoteFromB: SpaceManifestV1 = {
       ...postA.value.manifest,
       manifestSeq: 5,
@@ -51,14 +50,19 @@ describe('V2.0 Multi-Device Conflict Detection & Resolution UI (ADR-009 / VF-22 
       ],
       updatedAt: Date.now() + 10,
     };
-    const overwrite = await ctrl.syncEngine
+    const deviceB = await ctrl.syncEngine
       .getStorageDriver()
-      .putJson(`${remoteFromB.dotName}/space-manifest.json`, remoteFromB, { existingUri: remoteManifestUri });
-    expect(overwrite.ok).toBe(true);
-    if (overwrite.ok) expect(overwrite.value.uri).toBe(remoteManifestUri);
+      .putJson(`${remoteFromB.dotName}/space-manifest.json`, remoteFromB);
+    if (!deviceB.ok) throw new Error(deviceB.error.message);
+    const remoteManifestUri = deviceB.value.uri;
+    expect(remoteManifestUri).not.toBe(bound.value.snapshot.manifestUri);
+    const { dotNode, dotName, interestsBloom } = bound.value.record;
+    expect((await adapter.chain.updateSpacePointer({ dotNode, dotName, interestsBloom, manifestUri: remoteManifestUri })).ok).toBe(true);
+    const beforeSync = await ctrl.getPendingChainSync();
+    expect(beforeSync.lastSyncedManifestUri).toBe(bound.value.snapshot.manifestUri);
 
     // 1. Workspace conflict probe detects remoteSeq=5 > localSeq=2
-    const detected = await ctrl.checkRemoteManifestConflict(remoteManifestUri);
+    const detected = await ctrl.checkRemoteManifestConflict();
     expect(detected).not.toBeNull();
     expect(detected?.localSeq).toBe(2);
     expect(detected?.remoteSeq).toBe(5);
@@ -69,6 +73,8 @@ describe('V2.0 Multi-Device Conflict Detection & Resolution UI (ADR-009 / VF-22 
     if (!syncAttempt.ok) {
       expect(syncAttempt.error.code).toBe('VERSION_CONFLICT');
     }
+    expect(await ctrl.getPendingChainSync()).toEqual(beforeSync);
+    expect((await adapter.chain.getSpaceRecord(dotNode))).toMatchObject({ ok: true, value: { manifestUri: remoteManifestUri } });
 
     // 3. ManifestConflictModal renders both sequence numbers & remote-only title preview
     const html = renderToStaticMarkup(
@@ -88,7 +94,7 @@ describe('V2.0 Multi-Device Conflict Detection & Resolution UI (ADR-009 / VF-22 
     expect(html).toContain('conflict-force-btn');
 
     // 4. Resolving with 'merge' keeps BOTH Device A and Device B items & advances manifestSeq to 6 (verified-v2!)
-    const merged = await ctrl.resolveRemoteManifestConflict('merge', detected!.remoteManifest);
+    const merged = await ctrl.resolveRemoteManifestConflict('merge', detected!);
     expect(merged.ok).toBe(true);
     if (!merged.ok) return;
     expect(merged.value.manifest.manifestSeq).toBe(6);
@@ -100,14 +106,22 @@ describe('V2.0 Multi-Device Conflict Detection & Resolution UI (ADR-009 / VF-22 
     expect(verified.ok).toBe(true);
     if (verified.ok) expect(verified.value.level).toBe('verified-v2');
 
-    // 5. Resolving with 'force-local' advances manifestSeq past a higher remote seq (seq 10 -> 11)
-    const forced = await ctrl.resolveRemoteManifestConflict('force-local', {
+    // A fresh update with the same sequence as the merge is still a conflict when the pointer moves.
+    const newer = await ctrl.syncEngine.getStorageDriver().putJson(`${dotName}/space-manifest.json`, {
       ...remoteFromB,
-      manifestSeq: 10,
+      manifestSeq: 6,
     });
-    expect(forced.ok).toBe(true);
-    if (forced.ok) {
-      expect(forced.value.manifest.manifestSeq).toBe(11);
-    }
+    if (!newer.ok) throw new Error(newer.error.message);
+    expect((await adapter.chain.updateSpacePointer({ dotNode, dotName, interestsBloom, manifestUri: newer.value.uri })).ok).toBe(true);
+    const retry = await ctrl.syncPendingChangesToChain();
+    expect(retry).toMatchObject({ ok: false, error: { code: 'VERSION_CONFLICT' } });
+    const latest = await ctrl.checkRemoteManifestConflict();
+    expect(latest).toMatchObject({ remoteManifestUri: newer.value.uri, localSeq: 6, remoteSeq: 6 });
+    const forced = await ctrl.resolveRemoteManifestConflict('force-local', latest!);
+    expect(forced).toMatchObject({ ok: true, value: { manifest: { manifestSeq: 7 } } });
+    if (!forced.ok) throw new Error(forced.error.message);
+    expect(await ctrl.syncPendingChangesToChain()).toMatchObject({ ok: true, value: { manifestUri: forced.value.manifestUri } });
+    expect(await adapter.chain.getSpaceRecord(dotNode)).toMatchObject({ ok: true, value: { manifestUri: forced.value.manifestUri } });
+    expect((await ctrl.getPendingChainSync()).resolvedRemoteManifest).toBeUndefined();
   });
 });

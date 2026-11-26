@@ -87,7 +87,7 @@ export const enErrors: Record<keyof typeof zhCNErrors, string> = {
   'err.urlPrivateBlocked': 'Private/loopback/invalid hostnames are blocked for security',
   'err.urlHttpsOnly': 'External storage URLs must use the https:// protocol',
   'err.remotePermDenied': 'You declined permission for external domain {host}',
-  'err.versionConflict': 'Another device updated this space (remote #{remoteSeq} > local #{localSeq}). Please merge before syncing.',
+  'err.versionConflict': 'Another device updated this space (remote #{remoteSeq}, local #{localSeq}). Resolve the conflict before syncing.',
   'err.remotePermTimeout': 'Permission prompt for {host} timed out; please retry',
   'err.uploadPaused': 'Upload paused — select the same file again to resume from checkpoint',
   'err.uploadCancelled': 'Upload cancelled and cloud multipart fragments cleaned up',

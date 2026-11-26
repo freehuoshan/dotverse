@@ -1,0 +1,117 @@
+import React, { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MockHostAdapter, createProductAdapter } from '@research/sdk-adapter';
+import { PendingSyncBar } from '../../apps/social-hub/src/components/PendingSyncBar.js';
+import { ManifestConflictModal } from '../../apps/social-hub/src/components/ManifestConflictModal.js';
+import { DiscoveryPlazaPanel } from '../../apps/social-hub/src/components/DiscoveryPlazaPanel.js';
+import { I18nProvider } from '../../apps/social-hub/src/i18n/index.js';
+import { SocialHubController, type ManifestConflictState } from '../../apps/social-hub/src/services/hub-controller.js';
+import '../../apps/social-hub/src/styles-tokens.css';
+import '../../apps/social-hub/src/styles.css';
+import '../../apps/social-hub/src/styles-space.css';
+import '../../apps/social-hub/src/styles-workspace.css';
+
+const hostAdapter = createProductAdapter({ mode: 'host' });
+
+async function seedConflict() {
+  const chainFixture = new MockHostAdapter(false);
+  await chainFixture.connectAccount();
+  const controller = new SocialHubController(chainFixture);
+  const bound = await controller.bindSubnameAndActivateSpace({
+    subLabel: 'conflict-acceptance',
+    driverType: 'r2',
+    profile: { displayName: 'Alice', bio: '', theme: 'serif-light', interests: [] },
+  });
+  if (!bound.ok) throw new Error(bound.error.message);
+  const post = await controller.publishShortPostAndBroadcast({
+    bodyMarkdown: 'Device A post', mediaItems: [], tags: [], visibility: 'public',
+  });
+  if (!post.ok) throw new Error(post.error.message);
+
+  const { dotNode, dotName, interestsBloom } = bound.value.record;
+  const remote = await controller.syncEngine.getStorageDriver().putJson(`${dotName}/space-manifest.json`, {
+    ...post.value.manifest,
+    manifestSeq: 5,
+    items: [{ ...post.value.manifest.items[0], id: 'post_from_device_b', title: 'Device B post' }],
+  });
+  if (!remote.ok) throw new Error(remote.error.message);
+  const moved = await chainFixture.chain.updateSpacePointer({ dotNode, dotName, interestsBloom, manifestUri: remote.value.uri });
+  if (!moved.ok) throw new Error(moved.error.message);
+  return { controller, manifest: post.value.manifest, pending: await controller.getPendingChainSync() };
+}
+
+type Seed = Awaited<ReturnType<typeof seedConflict>>;
+
+function ConflictFixture({ controller, manifest, pending }: Seed) {
+  const [active, setActive] = useState(manifest);
+  const [sync, setSync] = useState(pending);
+  const [conflict, setConflict] = useState<ManifestConflictState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [errorText, setError] = useState<string | null>(null);
+  return (
+    <I18nProvider initialLocale="zh-CN">
+      <button type="button" onClick={() => void hostAdapter.navigateTo('polkadot://app.conflict-acceptance.dotversehub30.dot/')}>
+        打开独立书房
+      </button>
+      <PendingSyncBar
+        activeManifest={active} pendingSync={sync} controller={controller}
+        onConflictDetected={setConflict}
+        onSynced={(receipt) => { setActive(receipt.manifest); setSync(receipt.state); }}
+      />
+      <ul aria-label="已保存内容">
+        {active.items.map((entry) => <li key={entry.id}>{entry.title}</li>)}
+      </ul>
+      {conflict && (
+        <ManifestConflictModal
+          conflict={conflict} busy={busy} errorText={errorText}
+          onClose={() => setConflict(null)}
+          onResolve={async (strategy) => {
+            setBusy(true);
+            const resolved = await controller.resolveRemoteManifestConflict(strategy, conflict);
+            setBusy(false);
+            if (!resolved.ok) {
+              setError(resolved.error.message);
+              return;
+            }
+            setActive(resolved.value.manifest);
+            setSync(await controller.getPendingChainSync());
+            setConflict(null);
+          }}
+        />
+      )}
+    </I18nProvider>
+  );
+}
+
+const root = createRoot(document.getElementById('root')!);
+async function renderFixture() {
+  const seed = await seedConflict();
+  if (!new URLSearchParams(location.search).has('discover')) {
+    root.render(<ConflictFixture {...seed} />);
+    return;
+  }
+  const manifestUri = 'https://example.com/dotverse-host-test/space-manifest.json';
+  const adapter = seed.controller.adapter;
+  adapter.ensureRemoteOrigin = (uri) => hostAdapter.ensureRemoteOrigin!(uri);
+  const custom = await seed.controller.bindingService.bindSubnameSpace({
+    parentDomain: 'dotversehub30.dot', subLabel: 'custom-domain', manifestUri, interests: ['books'],
+  });
+  if (!custom.ok) throw new Error(custom.error.message);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    if (input !== manifestUri) return realFetch(input, init);
+    return Promise.resolve(Response.json({
+      ...seed.manifest,
+      dotName: custom.value.dotName,
+      profile: { ...seed.manifest.profile, displayName: 'Custom domain loaded' },
+    }));
+  };
+  root.render(
+    <I18nProvider initialLocale="zh-CN">
+      <DiscoveryPlazaPanel controller={seed.controller} refreshVersion={0} onOpenSpaceInApp={() => undefined} />
+    </I18nProvider>
+  );
+}
+void renderFixture().catch((error) => {
+  root.render(<output role="alert">{String(error)}</output>);
+});

@@ -35,6 +35,7 @@ export interface PendingChainSyncStateV1 {
   readonly lastSyncedManifestUri: string | null;
   readonly lastSyncedAt: number | null;
   readonly pendingTags: readonly string[];
+  readonly resolvedRemoteManifest?: { readonly uri: string; readonly fingerprint: string };
 }
 
 function isPlainRecord(v: unknown): v is Record<string, unknown> {

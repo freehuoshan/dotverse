@@ -1,0 +1,13 @@
+{
+  "name": "dotverse-host-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --no-webstorage ./node_modules/@playwright/test/cli.js test --workers=1"
+  },
+  "devDependencies": {
+    "@parity/truapi-host": "0.29.0",
+    "@playwright/test": "1.65.1",
+    "esbuild": "0.28.2"
+  }
+}

@@ -224,13 +224,13 @@ export class SocialHubController {
   syncPocketCard(): Promise<Result<PocketCardValidationReceipt, AppError>> { return generateAndSyncPocketCard(this.syncEngine); }
   getPendingChainSync(): Promise<PendingChainSyncStateV1> { return loadPendingChainSync(this.syncEngine); }
   syncPendingChangesToChain(): Promise<Result<ChainSyncReceipt, AppError>> {
-    return hubDiagnostics.traceResult('chain.syncPending', () => syncPendingManifestToChain(this.syncEngine, this.bindingService));
+    return hubDiagnostics.traceResult('chain.syncPending', () => syncPendingManifestToChain(this.adapter, this.syncEngine, this.bindingService));
   }
   checkRemoteManifestConflict(preferredRemoteUri?: string | null): Promise<ManifestConflictState | null> {
     return probeWorkspaceRemoteConflict(this.adapter, this.syncEngine, preferredRemoteUri);
   }
-  resolveRemoteManifestConflict(strategy: ConflictResolutionStrategy, remoteManifest: import('@research/shared-types').SpaceManifestV1): Promise<Result<PublishSnapshotResult, AppError>> {
-    return hubDiagnostics.traceResult('manifest.resolveConflict', () => resolveWorkspaceRemoteConflict(this.syncEngine, strategy, remoteManifest), { strategy });
+  resolveRemoteManifestConflict(strategy: ConflictResolutionStrategy, conflict: Pick<ManifestConflictState, 'remoteManifest' | 'remoteManifestUri'>): Promise<Result<PublishSnapshotResult, AppError>> {
+    return hubDiagnostics.traceResult('manifest.resolveConflict', () => resolveWorkspaceRemoteConflict(this.syncEngine, strategy, conflict), { strategy });
   }
 
   async deleteItemAndSyncChain(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {

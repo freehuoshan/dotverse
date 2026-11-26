@@ -1,4 +1,5 @@
 import {
+  appErr,
   ok,
   validateSpaceManifestV1,
   type AppError,
@@ -94,26 +95,38 @@ export async function detectRemoteManifestConflict(params: {
   readonly remoteManifestUri: string;
   readonly localManifest: SpaceManifestV1;
   readonly timeoutMs?: number;
+  readonly isConflict?: (remote: SpaceManifestV1) => boolean;
+  readonly requireFreshRemote?: boolean;
 }): Promise<Result<RemoteConflictCheckResult, AppError>> {
   const localSeq = params.localManifest.manifestSeq ?? 0;
   const timeoutMs = params.timeoutMs ?? 3000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const remoteRes = await Promise.race([
-      params.driver.getJson<unknown>(params.remoteManifestUri),
-      new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), timeoutMs)),
+      params.driver.getJson<unknown>(params.remoteManifestUri, undefined, { fresh: params.requireFreshRemote ?? false }),
+      new Promise<'timeout'>((resolve) => {
+        timer = setTimeout(() => resolve('timeout'), timeoutMs);
+      }),
     ]);
     if (remoteRes === 'timeout') {
+      if (params.requireFreshRemote) return appErr('STORAGE_FETCH_FAILED', 'Remote manifest read timed out');
       return ok({ conflict: false, localSeq, remoteSeq: localSeq, probeTimedOut: true });
     }
     if (!remoteRes.ok) {
+      if (params.requireFreshRemote) return remoteRes;
       return ok({ conflict: false, localSeq, remoteSeq: localSeq });
     }
     const valid = validateSpaceManifestV1(remoteRes.value);
     if (!valid.ok) {
+      if (params.requireFreshRemote) return valid;
+      return ok({ conflict: false, localSeq, remoteSeq: localSeq });
+    }
+    if (valid.value.dotName.toLowerCase() !== params.localManifest.dotName.toLowerCase()) {
+      if (params.requireFreshRemote) return appErr('INVALID_SCHEMA', 'Remote manifest belongs to a different space');
       return ok({ conflict: false, localSeq, remoteSeq: localSeq });
     }
     const remoteSeq = valid.value.manifestSeq ?? 0;
-    if (remoteSeq > localSeq) {
+    if (params.isConflict ? params.isConflict(valid.value) : remoteSeq > localSeq) {
       return ok({
         conflict: true,
         localSeq,
@@ -122,8 +135,11 @@ export async function detectRemoteManifestConflict(params: {
       });
     }
     return ok({ conflict: false, localSeq, remoteSeq });
-  } catch {
+  } catch (cause) {
+    if (params.requireFreshRemote) return appErr('STORAGE_FETCH_FAILED', 'Remote manifest could not be read', cause);
     return ok({ conflict: false, localSeq, remoteSeq: localSeq, probeTimedOut: true });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

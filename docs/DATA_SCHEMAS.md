@@ -44,6 +44,8 @@ export type ContentVisibility = 'public' | 'circle' | 'private';
 
 ## 2. 个人空间主索引清单：`SpaceManifestV1`（`space-manifest.json`）
 
+本机待同步状态 `PendingChainSyncStateV1` 可选保存 `resolvedRemoteManifest`，记录用户已明确处理的远端清单 URI 与完整快照的 SHA-256 指纹。旧记录缺少该字段时照常读取。该记录仅用于账户隔离的待同步流程，同步成功后清除，不写入公开清单或链上。
+
 每个用户的 `.dot` 空间在链外永久存储中维护一份轻量级索引清单（通常 2 KB ~ 100 KB），供发现页、独立空间渲染器与个人 AI 代理直接读取。
 
 ```typescript

@@ -14,7 +14,7 @@ interface ManifestConflictModalProps {
 
 /**
  * V2.0 Phase 2B Multi-Device Conflict Resolution Modal (ADR-009 / VF-22 / VAT-08).
- * Shown when another device wrote a higher `manifestSeq` to remote storage, letting the user
+ * Shown when another device updated the remote manifest, letting the user
  * merge both devices' content losslessly or explicitly overwrite remote with local state.
  */
 export const ManifestConflictModal: React.FC<ManifestConflictModalProps> = ({
@@ -45,7 +45,7 @@ export const ManifestConflictModal: React.FC<ManifestConflictModalProps> = ({
         </div>
 
         <div className="alert-warn" style={{ margin: '12px 0' }}>
-          另一台设备已发布更新版本（远端 <strong>seq #{conflict.remoteSeq}</strong> &gt; 本机{' '}
+          另一台设备已发布更新版本（远端 <strong>seq #{conflict.remoteSeq}</strong>，本机{' '}
           <strong>seq #{conflict.localSeq}</strong>）。为防止静默覆盖丢失内容，请选择合并策略：
         </div>
 
