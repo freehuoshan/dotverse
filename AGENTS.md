@@ -76,10 +76,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v1.9.2`**（V2 Phase 2A–2C 已上线，`T-06` 跨设备冲突修复已通过真实 Devnet 双会话写入、合并、强制覆盖及签名回读；具体功能证据见 `docs/v2-design/IMPLEMENTATION_LOG.md`）。
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`（Bulletin `1815044`，主域 Asset Hub `16249684`；主域与应用子域回读一致，`appVersion: [1,9,2]`，IPFS CAR 和 Web 网关均 HTTP 200；见 `docs/PROGRESS.md` 发布回执）。
+* **当前已验证基线版本：`v1.9.3`**（V2 Phase 2A–2C 已上线，`T-06` 真链双会话冲突验收、`V-02` Android 真机原生权限同意/拒绝/冷重启持久化、ADR-006 静态/动态校验边界对齐与 `HostTimeoutError` 安全修复均已闭环上线；详见 `docs/v2-design/IMPLEMENTATION_LOG.md`）。
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`（Bulletin `1816256`，P2P `303ms`，主域 Asset Hub `16253287`；主域与应用子域回读一致，`appVersion: [1,9,3]`，Polkadot Desktop 真机加载 `/assets/index-DrzNw3BS.js` 全绿；见 `docs/PROGRESS.md` 发布回执）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-08` 已实现。`v1.9.2` 本地门禁 `79/79`，`0.29.0` Rust-WASM Host E2E `4/4`，公开 Chromium 加载 `/assets/index-AbCnItqY.js`。后续真实宿主和外域验收缺口见 `docs/PROGRESS.md`。
+  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-08` 已实现。`v1.9.3` 本地门禁 `81/81`，`0.29.0` Rust-WASM Host E2E `4/4`，Desktop 真机 `qa:patrol` 0 异常/0 报错/0 断网。后续仅剩自定义域 R2 真桶（`V-06`/`V-07`）与按需 Phase 2D（`ps-node`）。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。

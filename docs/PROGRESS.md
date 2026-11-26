@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** V2 Phase 2A–2C 已有上线版本；最新 `T-06` 修复经真链验收并随 `v1.9.2` 发布。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** V2 Phase 2A–2C 已持续迭代至线上 **`v1.9.3`**（`T-06` 真链双会话冲突、`V-02` Android 原生权限同意/拒绝/冷重启持久化、ADR-006 静态/动态校验边界对齐与 `HostTimeoutError` 绕过修复均已发布并通过 Desktop 真机巡检）。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v1.9.2`, `appVersion: [1, 9, 2]`):** `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`（Bulletin Block `1815044`；主域 DotNS @ Asset Hub Block `16249684`；主域和应用子域回读一致；CAR 和 Web 网关均 HTTP 200，Chromium 实际加载 `/assets/index-AbCnItqY.js`；详见下文发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v1.9.3`, `appVersion: [1, 9, 3]`):** `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`（Bulletin Block `1816256`，P2P `303ms`；主域 DotNS @ Asset Hub Block `16253287`；主域与应用子域独立回读一致，`executable.appVersion=[1,9,3]`；Polkadot Desktop 真机加载 `/assets/index-DrzNw3BS.js` `qa:patrol` 0 错全绿；详见下文第 14 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -147,3 +147,13 @@
     2. **`V-02` 全闭环通过：** 实测原生弹窗 `Don't allow` 立即返回 `PERMISSION_DENIED_BY_USER`（0 请求泄露）、同会话重试 `16ms` 记忆拒绝；`Allow always` 正常放行进入远端请求；`am force-stop` 整机冷重启后重新进入 `v1.9.2`，`Allow always`（`v02-allow2.example.org`，`63ms`、0 弹窗）与 `Don't allow`（`v02-deny2.example.org`，`22ms`、0 弹窗、0 泄露）均确认持久化。
   - **Desktop 说明：** 本机运行中的 `polkadot-desktop-0.1.4-x86_64.AppImage` 未携带 `--remote-debugging-port=9222`，本次未强杀用户桌面进程。
 - **下一步：** 1) 若确认发布本次安全与 ADR-006 修复，原地发布为 `v1.9.3` 至 `dotversehub30.dot`；2) 按需补充绑定自定义域名的 R2 测试桶实测（`V-06` / `V-07`）及带 `--remote-debugging-port=9222` 启动 Desktop 的 `qa:patrol`；3) 按需启动 Phase 2D（`V-08` → `T-09` / `T-10`）。
+
+## 14. 2026-11-26 `v1.9.3` 原地发布与 Desktop 真机双巡检闭环
+
+- **发布前 Desktop 真机巡检（`v1.9.2`）：** 在用户以 `--remote-debugging-port=9222` 重启的 `Polkadot Desktop 0.1.4` 上实跑 `QA_TARGET=polkadot://app.dotversehub30.dot npm run qa:patrol`：加载 `/assets/index-AbCnItqY.js`，4 页签 `0px` 溢出、5 项深度交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795701226044.json`）；顺手优化 `scripts/desktop-qa-patrol.mjs` 优先跳过 `file://` Electron 壳页匹配实际 `webview`。
+- **候选门禁（`v1.9.3`）：** 递增 `appVersion: [1, 9, 3]` 与诊断版本 `'1.9.3'`，`npm run verify:local` **81/81** 全绿，`0.29.0` Rust-WASM Host E2E **4/4（6.1s）** 全绿，构建产物 `/assets/index-DrzNw3BS.js`。
+- **`v1.9.3` Devnet 原地发布回执（`dotversehub30.dot`）：**
+  - **Bulletin Chain：** Root CID `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`，Block `1816256`（tx `0x02f008ad6974b8058257b9360223b5afa327a06e193eda8395f31d76acccb88d`），全部 12 个分片通过 GRANDPA 最终确认，**P2P retrieval `✓ (303ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` `contenthash` Block `16253287`（tx `0x931fb3aa0a816b20bf7f097bcf52244fc9ea060095a6fdec65ed6eb58db2054d`）；应用子域 `app.dotversehub30.dot` 原子更新 `contenthash + executable`（tx `0xd7ae3b6919ab66b4c048fcf97bd216b742bfe6bbba8b372ee0ed5eba6886f73e`）。经 `dotns content view` 与 `dotns text view app.dotversehub30.dot executable` 独立回读，主域与子域均为新 CID 且 `{"$v":1,"kind":"app","appVersion":[1,9,3]}`；Web 网关 `https://dotversehub30.dev-dot.li/` 返回 `HTTP 200`。
+- **发布后 Desktop 真机自动拉取巡检（`v1.9.3`）：** 重载 `polkadot://app.dotversehub30.dot/` 后，Desktop 自动拉取最新 **`/assets/index-DrzNw3BS.js`**，`npm run qa:patrol` 四页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795704299095.json`）。
+- **后续可选方向：** 1) 如需补完 Phase 2A 最后两项外域真桶证据，可绑定自定义域到 R2 测试桶完成 `V-06` / `V-07`；2) 或直接进入 Phase 2D（本机 Linux 环境联调 `ps-node` `V-08` → `T-09` / `T-10` → `v2.0.0`）。

@@ -4,12 +4,12 @@
 
 ---
 
-## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.2`）
+## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.3`）
 
 | 阶段 | 状态 | 任务进度 | 对应目标版本 | 阻塞项 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
-| **Phase 2A**（动态外域权限 + 流式大视频续传） | 🟡 **代码与 Android `V-02` 已闭环，待自定义域真桶** | `T-01` ✅ / `T-02` ✅ / `T-03` 已实现 | `v1.9.3` 候选 | 真 R2 续传/取消（`V-03`/`V-04`）与 Android `V-02` 全路径已通过；ADR-006 Schema 校验已对齐并修复 Android `HostTimeoutError` 绕过；仅剩自定义域 R2 真桶 `V-06` 与真链自定义域卡 `V-07` |
+| **Phase 2A**（动态外域权限 + 流式大视频续传） | 🟡 **代码与 Android `V-02` 已随 `v1.9.3` 上线，待自定义域真桶** | `T-01` ✅ / `T-02` ✅ / `T-03` 已实现 | `v1.9.3` | 真 R2 续传/取消（`V-03`/`V-04`）与 Android `V-02` 全路径已通过；ADR-006 Schema 校验对齐与 Android `HostTimeoutError` 绕过修复已随 `v1.9.3` 发布并通过 Desktop 巡检；仅剩自定义域 R2 真桶 `V-06` 与真链自定义域卡 `V-07` |
 | **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **真链双会话已验证并发布** | `T-04` ✅ / `T-05` 已实现 / `T-06` ✅ | `v1.9.2` | `T-06` 的 Host 夹具点击与真实 Devnet 双 Node 会话写入通过；主域和应用子域均完成回读。 |
 | **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **已上线并完成真机实测** | `T-07` ✅ / `T-08` ✅ | `v1.9.1` | `MigrationPreflightModal` 真机实开验证 + `VAT-09`~`VAT-15` & `VAT-18` 全绿 |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
@@ -52,7 +52,7 @@
 | `VAT-15` | ✅ 通过 | 2026-11-25 | `H` | `reports/desktop-qa-patrol-1795613259873.json`（4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常/报错/断网） |
 | `VAT-16` | ⚪ Phase 2D 未开始 | — | `U`, `H` | 按需实施 `T-09`~`T-10` |
 | `VAT-17` | ⚪ Phase 2D 未开始 | — | `U`, `C` | 按需实施 `T-09`~`T-10` |
-| `VAT-18` | ✅ 发布及网关回读通过 | 2026-11-26 | 链与 Chromium | `dotversehub30.dot` `v1.9.2`（新 CID、`appVersion: [1,9,2]`、CAR HTTP 200、Chromium 实际加载 `/assets/index-AbCnItqY.js`）；该版暂未补跑 Desktop 真机巡检。 |
+| `VAT-18` | ✅ **发布、链上回读与 Desktop 真机自动拉取全通过** | 2026-11-26 | 链 + P2P + Desktop 真机 | `dotversehub30.dot` `v1.9.3`（CID `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`、Bulletin `1816256`、P2P `303ms`、`appVersion: [1,9,3]`、Desktop 真机 `qa:patrol` 加载 `/assets/index-DrzNw3BS.js` 全绿、0 错） |
 
 ---
 
@@ -192,3 +192,8 @@
 - **本地与 Host 门禁：** `npm run verify:local` **81/81** 通过；`@parity/truapi-host@0.29.0` Rust-WASM Host E2E **4/4 通过（6.1s）**（`discover-origin-host.spec.mjs` 夹具已覆盖真实自定义域 `SpaceManifestV1`）。
 - **Android 真机实测（Redmi K30 5G / Android 12 / Polkadot Dev `1.0.0 build 66`）：** 冷重启后加载最新 `v1.9.2`（`/assets/index-AbCnItqY.js`，报告 `reports/desktop-qa-patrol-1795699459143.json`：4 页签 `0px` 溢出、5 项交互全过、0 异常、0 控制台错误、0 CORS/RPC 错误、`FlightRecorder attached: true`）；原生权限弹窗 `Don't allow` 立即拦截 `PERMISSION_DENIED_BY_USER`（重试 `16ms`），`Allow always` 放行；整机 `am force-stop` 冷重启后验证 `Allow always`（`63ms`，0 弹窗）与 `Don't allow`（`22ms`，0 弹窗、0 泄露）均持久化。
 - **残留未测项：** 绑定自定义域名的 R2 测试桶（`V-06`）、真实 Devnet 自定义域发现卡点击（`V-07`）、以及带 `--remote-debugging-port=9222` 启动的 Desktop 真机巡检；本轮修复尚未原地发布为 `v1.9.3`。
+
+### 2026-11-26 — `v1.9.3` 原地发布与 Polkadot Desktop 真机双巡检闭环
+
+- **Desktop 真机巡检（`v1.9.2` → `v1.9.3`）：** 在 `Polkadot Desktop 0.1.4`（CDP `9222`）先后验证上线前 `v1.9.2`（`index-AbCnItqY.js`，`reports/desktop-qa-patrol-1795701226044.json`）与上线后自动拉取的 `v1.9.3`（`index-DrzNw3BS.js`，`reports/desktop-qa-patrol-1795704299095.json`）：4 页签 `0px` 溢出、5 项深度交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`。
+- **线上发布回执：** Bulletin Block `1816256`，Root CID `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`（12 片全 GRANDPA 确认、P2P `303ms`）；Asset Hub 主域 `dotversehub30.dot` Block `16253287`（tx `0x931fb3aa0a816b20bf7f097bcf52244fc9ea060095a6fdec65ed6eb58db2054d`），`app.dotversehub30.dot` 原子更新 tx `0xd7ae3b6919ab66b4c048fcf97bd216b742bfe6bbba8b372ee0ed5eba6886f73e`；`dotns` 独立回读主域与子域一致且 `appVersion: [1, 9, 3]`，Web 网关 `https://dotversehub30.dev-dot.li/` 返回 `HTTP 200`。详见 [PROGRESS.md](../PROGRESS.md#14-2026-11-26-v193-原地发布与-desktop-真机双巡检闭环)。

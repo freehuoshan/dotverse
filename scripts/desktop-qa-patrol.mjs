@@ -37,6 +37,7 @@ async function main() {
   }
   const targets = await targetsResp.json();
   const target =
+    targets.find((t) => t.url && !t.url.startsWith('file://') && t.url.includes(TARGET_MATCH) && t.webSocketDebuggerUrl) ??
     targets.find((t) => t.url && t.url.includes(TARGET_MATCH) && t.webSocketDebuggerUrl) ??
     targets.find((t) => t.url && t.url.includes('127.0.0.1:5173') && t.webSocketDebuggerUrl);
   if (!target) {
