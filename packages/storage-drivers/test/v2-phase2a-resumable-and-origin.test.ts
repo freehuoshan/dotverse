@@ -14,6 +14,7 @@ import {
   buildUploadCheckpointKey,
   createKvUploadCheckpointStore,
   createR2Driver,
+  isMigratableMediaUri,
   streamSha256Blob,
   uploadBlobMultipartToR2S3,
 } from '../src/index.js';
@@ -60,6 +61,26 @@ describe('V2.0 Phase 2A Acceptance Tests (VAT-01 ~ VAT-05)', () => {
     expect(capCustom.supportsResumableMultipart).toBe(true);
     const capStatic = getStorageDriverCapabilities('r2', true, 'https://pub-abc123.r2.dev/');
     expect(capStatic.requiresDynamicHostPermission).toBe(false);
+
+    // Custom HTTPS source domain media is recognized as migratable while third-party embeds stay preserved
+    expect(
+      isMigratableMediaUri(
+        'https://media.alice-study.com/media/photo.png',
+        'https://gateway.pinata.cloud/ipfs/',
+        'ipfs',
+        'https://media.alice-study.com/',
+        'r2'
+      )
+    ).toBe(true);
+    expect(
+      isMigratableMediaUri(
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        'https://gateway.pinata.cloud/ipfs/',
+        'ipfs',
+        'https://media.alice-study.com/',
+        'r2'
+      )
+    ).toBe(false);
   });
 
   it('VAT-02: ensureRemoteOriginPermission passes static whitelist with 0 prompts, caches grants, and handles deny/unavailable', async () => {
@@ -104,6 +125,17 @@ describe('V2.0 Phase 2A Acceptance Tests (VAT-01 ~ VAT-05)', () => {
       requestPermissionImpl: mockPrompt,
     });
     expect(rUnavail.ok && rUnavail.value.status === 'host-unavailable').toBe(true);
+
+    // 5. Host timeout while user reads permission sheet -> PERMISSION_DENIED_BY_USER (never bypass to fetch or cache!)
+    const rTimeout = await ensureRemoteOriginPermission('https://slow-dialog.custom.org/manifest.json', {
+      isInsideHost: true,
+      requestPermissionImpl: async () => 'timeout',
+    });
+    expect(rTimeout.ok).toBe(false);
+    if (!rTimeout.ok) {
+      expect(rTimeout.error.code).toBe('PERMISSION_DENIED_BY_USER');
+      expect(rTimeout.error.i18nKey).toBe('err.remotePermTimeout');
+    }
   });
 
   it('VAT-04: streamSha256Blob matches full-buffer sha256 exactly, reports progress, and respects AbortSignal', async () => {

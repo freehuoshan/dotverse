@@ -12,6 +12,7 @@ import {
   validateBookNoteDocumentV1,
   validateExternalGatewayUrl,
   validateSpaceManifestV1,
+  validateStorageUrlOrCanonicalUri,
   type CircleChatStatementV1,
   type PresenceStateV1,
   type SpaceManifestV1,
@@ -162,18 +163,53 @@ describe('@research/shared-types', () => {
       expect(res.ok).toBe(true);
     });
 
-    it('rejects a SpaceManifestV1 with an unauthorized storage gateway URL', () => {
-      const tampered = {
+    it('accepts a SpaceManifestV1 on a compliant custom public HTTPS domain (ADR-006)', () => {
+      const customManifest = {
         ...validManifest,
         storageConfig: {
-          primaryDriver: 'r2',
-          publicGatewayPrefix: 'https://untrusted-private-server.org/',
+          primaryDriver: 'r2' as const,
+          publicGatewayPrefix: 'https://media.alice-study.com/',
         },
+        items: [
+          {
+            ...validManifest.items[0]!,
+            contentUri: 'https://media.alice-study.com/articles/art_1.json',
+          },
+        ],
       };
-      const res = validateSpaceManifestV1(tampered);
-      expect(res.ok).toBe(false);
-      if (!res.ok) {
-        expect(res.error.code).toBe('INVALID_SCHEMA');
+      expect(validateStorageUrlOrCanonicalUri('https://media.alice-study.com/').ok).toBe(true);
+      expect(validateStorageUrlOrCanonicalUri('ipfs://bafybeigdyrzt5sfp7udm7').ok).toBe(true);
+      const res = validateSpaceManifestV1(customManifest);
+      expect(res.ok).toBe(true);
+    });
+
+    it('rejects a SpaceManifestV1 with unsafe HTTP, private SSRF, port, or credential gateway URLs', () => {
+      const unsafeUrls = [
+        'http://media.alice-study.com/',
+        'https://127.0.0.1/',
+        'https://192.168.1.10/',
+        'https://mybox.local/',
+        'https://media.alice-study.com:8443/',
+        'https://user:pass@media.alice-study.com/',
+      ];
+      for (const badUrl of unsafeUrls) {
+        const tamperedPrefix = {
+          ...validManifest,
+          storageConfig: {
+            primaryDriver: 'r2' as const,
+            publicGatewayPrefix: badUrl,
+          },
+        };
+        const resPrefix = validateSpaceManifestV1(tamperedPrefix);
+        expect(resPrefix.ok, `Expected prefix ${badUrl} to be rejected`).toBe(false);
+        if (!resPrefix.ok) expect(resPrefix.error.code).toBe('INVALID_SCHEMA');
+
+        const tamperedItem = {
+          ...validManifest,
+          items: [{ ...validManifest.items[0]!, contentUri: `${badUrl}art_1.json` }],
+        };
+        const resItem = validateSpaceManifestV1(tamperedItem);
+        expect(resItem.ok, `Expected contentUri ${badUrl} to be rejected`).toBe(false);
       }
     });
 

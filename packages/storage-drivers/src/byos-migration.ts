@@ -121,7 +121,13 @@ export async function migrateSpaceStorage(
       collectAllMediaUrisFromDoc(payload).some(
         (u) =>
           !input.skipMediaUris?.has(u) &&
-          isMigratableMediaUri(u, newDriver.gatewayPrefix, newDriver.driverType)
+          isMigratableMediaUri(
+            u,
+            newDriver.gatewayPrefix,
+            newDriver.driverType,
+            oldDriver.gatewayPrefix,
+            oldDriver.driverType
+          )
       );
 
     if (alreadyOnTarget && !hasLegacyMedia) {
@@ -134,6 +140,7 @@ export async function migrateSpaceStorage(
     if (item.visibility === 'public') {
       const mediaRes = await migrateDocumentMediaAssets({
         doc: payload,
+        oldDriver,
         newDriver,
         migratedUrlMap,
         warnings,

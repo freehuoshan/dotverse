@@ -1,6 +1,111 @@
 import { appErr, ok, type AppError, type Result } from './result.js';
 import type { StorageDriverType } from './schemas.js';
-import { validateExternalGatewayUrl } from './guards.js';
+
+export const ALLOWED_EXTERNAL_GATEWAY_PATTERNS = [
+  'https://arweave.net/*',
+  'https://*.arweave.net/*',
+  'https://uploader.irys.xyz/*',
+  'https://*.ipfs.w3s.link/*',
+  'https://*.mypinata.cloud/*',
+  'https://gateway.pinata.cloud/*',
+  'https://api.pinata.cloud/*',
+  'https://uploads.pinata.cloud/*',
+  'https://*.r2.dev/*',
+  'https://*.r2.cloudflarestorage.com/*',
+  'https://*.workers.dev/*',
+  'https://script.google.com/*',
+  'https://script.googleusercontent.com/*',
+  'https://lh3.googleusercontent.com/*',
+] as const;
+
+const EXACT_ALLOWED_STATIC_HOSTS = new Set([
+  'arweave.net',
+  'uploader.irys.xyz',
+  'gateway.pinata.cloud',
+  'api.pinata.cloud',
+  'uploads.pinata.cloud',
+  'script.google.com',
+  'script.googleusercontent.com',
+  'lh3.googleusercontent.com',
+]);
+
+const ALLOWED_STATIC_HOST_SUFFIXES = [
+  '.arweave.net',
+  '.ipfs.w3s.link',
+  '.mypinata.cloud',
+  '.r2.dev',
+  '.r2.cloudflarestorage.com',
+  '.workers.dev',
+] as const;
+
+function isAllowedStaticHttpsHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (EXACT_ALLOWED_STATIC_HOSTS.has(lower)) return true;
+  return ALLOWED_STATIC_HOST_SUFFIXES.some(
+    (suffix) => lower.endsWith(suffix) && lower.length > suffix.length
+  );
+}
+
+function validateCanonicalStorageUri(trimmed: string): Result<string, AppError> | null {
+  if (
+    !trimmed.startsWith('ar://') &&
+    !trimmed.startsWith('ipfs://') &&
+    !trimmed.startsWith('r2://')
+  ) {
+    return null;
+  }
+  const body = trimmed.replace(/^(ar|ipfs|r2):\/\//, '');
+  if (body.length > 0 && !body.includes(' ')) return ok(trimmed);
+  return appErr('UNAUTHORIZED_GATEWAY', `Malformed canonical URI: ${trimmed}`);
+}
+
+/**
+ * Enforces the 14-pattern static ExternalRequest fast-lane whitelist (zero-prompt) or canonical URIs.
+ */
+export function validateExternalGatewayUrl(urlOrUri: string): Result<string, AppError> {
+  const trimmed = urlOrUri.trim();
+  if (!trimmed) return appErr('UNAUTHORIZED_GATEWAY', 'Empty storage URL or URI');
+  const canonical = validateCanonicalStorageUri(trimmed);
+  if (canonical) return canonical;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch (cause) {
+    return appErr('UNAUTHORIZED_GATEWAY', `Invalid URL syntax: ${trimmed}`, cause);
+  }
+  if (parsed.protocol !== 'https:') {
+    return appErr(
+      'UNAUTHORIZED_GATEWAY',
+      `Only HTTPS gateway URLs are allowed in sandbox, got protocol ${parsed.protocol}`
+    );
+  }
+  if (!isAllowedStaticHttpsHostname(parsed.hostname)) {
+    return appErr(
+      'UNAUTHORIZED_GATEWAY',
+      `Host "${parsed.hostname}" is not in the ExternalRequest whitelist`
+    );
+  }
+  return ok(trimmed);
+}
+
+/**
+ * Unified manifest & storage URL guard aligned with ADR-006:
+ * permits canonical URIs (ar://, ipfs://, r2://), the 14 static fast-lane patterns,
+ * AND compliant public HTTPS custom domains validated by `validateDynamicExternalUrl`.
+ * Strictly blocks HTTP, private/loopback/raw-IP SSRF hosts, ports, credentials & unsafe schemes.
+ */
+export function validateStorageUrlOrCanonicalUri(
+  urlOrUri: string,
+  options: DynamicUrlGuardOptions = {}
+): Result<string, AppError> {
+  const trimmed = urlOrUri.trim();
+  if (!trimmed) return appErr('UNAUTHORIZED_GATEWAY', 'Empty storage URL or URI');
+  const canonical = validateCanonicalStorageUri(trimmed);
+  if (canonical) return canonical;
+  const dynamicCheck = validateDynamicExternalUrl(trimmed, options);
+  return dynamicCheck.ok ? ok(trimmed) : dynamicCheck;
+}
 
 /**
  * Unified capability metadata declared by every DotVerse storage driver (V2.0).

@@ -17,25 +17,30 @@ export type ErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'HOST_UNAVAILABLE'
   | 'UNAUTHORIZED_GATEWAY'
+  | 'PERMISSION_DENIED_BY_USER'
   | 'STORAGE_UPLOAD_FAILED'
   | 'STORAGE_FETCH_FAILED'
   | 'CONTRACT_CALL_FAILED'
   | 'SIGNATURE_REJECTED'
   | 'POP_REQUIRED'
-  | 'DECRYPTION_FAILED';
+  | 'DECRYPTION_FAILED'
+  | 'VERSION_CONFLICT'
+  | 'MIGRATION_BLOCKED';
 
 export interface AppError {
   readonly code: ErrorCode;
   readonly message: string;
+  readonly i18nKey?: string;
+  readonly i18nParams?: Readonly<Record<string, string | number>>;
   readonly cause?: unknown;
 }
 
-/** 仅允许静态白名单网关前缀对应的 URI 协议 */
+/** 支持 14 条静态快车道网关前缀及符合 ADR-006 安全护栏的自定义 HTTPS 域名 */
 export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive';
 
 export type SpaceTheme = 'serif-light' | 'minimal-dark' | 'forest';
 
-export type ContentType = 'article' | 'book_note' | 'book_list' | 'media_post';
+export type ContentType = 'post' | 'article' | 'video' | 'book_note' | 'book_list' | 'media_post';
 
 export type ContentVisibility = 'public' | 'circle' | 'private';
 ```
@@ -60,7 +65,7 @@ export interface SpaceProfileV1 {
 
 export interface SpaceStorageConfigV1 {
   readonly primaryDriver: StorageDriverType;
-  /** 必须是 Manifest ExternalRequest 白名单允许的网关前缀 */
+  /** 必须通过 validateStorageUrlOrCanonicalUri：14 条静态快车道白名单、canonical URI，或符合 ADR-006 护栏的公开 HTTPS 自定义域 */
   readonly publicGatewayPrefix: string;
 }
 
@@ -73,8 +78,10 @@ export interface ContentIndexEntryV1 {
   readonly tags: readonly string[];
   /** 原文/媒体包内容的 SHA-256 或 CID 指纹，用于防篡改校验 */
   readonly contentHash: string;
-  /** 内容实际存放坐标（例如 ar://<txId> 或 https://<bucket>.r2.dev/...） */
+  /** 内容实际存放坐标（须通过 validateStorageUrlOrCanonicalUri，如 ar://...、https://<bucket>.r2.dev/... 或合规 HTTPS 自定义域） */
   readonly contentUri: string;
+  readonly mediaPreviewUri?: string;
+  readonly videoOrientation?: VideoOrientation;
   readonly visibility: ContentVisibility;
   readonly circleId?: string;
   readonly createdAt: number;
@@ -109,6 +116,16 @@ export interface SpaceManifestV1 {
   readonly updatedAt: number;
   /** ownerAddress 对除 signature 外规范化 JSON 的签名 */
   readonly signature: string;
+  /** V2.0 单调递增清单版本号（ADR-008 / ADR-009 跨设备冲突与防回滚） */
+  readonly manifestSeq?: number;
+  /** V2.0 全量条目顺序无关 SHA-256 摘要（VF-21 防存储商静默删改） */
+  readonly stateDigest?: string;
+  /** V2.0 签名算法规范；v1.8.0 存量清单可省略 */
+  readonly signatureSpec?: 'dotverse-jcs-ed25519-v2' | 'dotverse-jcs-sr25519-v2' | 'legacy-v1';
+  /** V2.0 离线验签公钥（`ed25519:<64hex>` 或 `sr25519:<64hex>`） */
+  readonly signerPublicKey?: string;
+  /** 可选离线第二恢复公钥（`ed25519:<64hex>`） */
+  readonly recoveryPublicKey?: string;
 }
 ```
 

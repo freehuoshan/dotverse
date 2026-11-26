@@ -49,7 +49,7 @@ export async function ensureRemoteOriginPermission(
     readonly allowInsecureHttp?: boolean;
     readonly requestPermissionImpl?: (
       hostname: string
-    ) => Promise<boolean | 'unavailable'>;
+    ) => Promise<boolean | 'unavailable' | 'timeout'>;
   }
 ): Promise<Result<RemoteOriginGrantReceipt, AppError>> {
   const checked = validateDynamicExternalUrl(rawUrl, {
@@ -67,10 +67,11 @@ export async function ensureRemoteOriginPermission(
 
   const inHost = options?.isInsideHost ?? isInsideContainerSync();
   if (!inHost && !options?.requestPermissionImpl) {
+    sessionGrantedHosts.add(hostname);
     return ok({ origin, hostname, status: 'non-host-env' });
   }
 
-  let outcome: boolean | 'unavailable' = 'unavailable';
+  let outcome: boolean | 'unavailable' | 'timeout' = 'unavailable';
   if (options?.requestPermissionImpl) {
     try {
       outcome = await options.requestPermissionImpl(hostname);
@@ -86,18 +87,29 @@ export async function ensureRemoteOriginPermission(
         ),
       ]);
       if (result === 'timeout') {
-        return appErr(
-          'PERMISSION_DENIED_BY_USER',
-          `请求外部域名 ${hostname} 授权超时，请重试`,
-          undefined,
-          'err.remotePermTimeout',
-          { host: hostname }
-        );
+        outcome = 'timeout';
+      } else if (result.ok) {
+        outcome = result.value;
+      } else if (result.error?.name === 'HostTimeoutError') {
+        // Real Android/Host native permission sheet still awaiting user decision:
+        // NEVER treat a HostTimeoutError as 'host-unavailable' or bypass to fetch().
+        outcome = 'timeout';
+      } else {
+        outcome = 'unavailable';
       }
-      outcome = result.ok ? result.value : 'unavailable';
     } catch {
       outcome = 'unavailable';
     }
+  }
+
+  if (outcome === 'timeout') {
+    return appErr(
+      'PERMISSION_DENIED_BY_USER',
+      `请求外部域名 ${hostname} 授权超时，请重试`,
+      undefined,
+      'err.remotePermTimeout',
+      { host: hostname }
+    );
   }
 
   if (outcome === true) {
@@ -113,5 +125,6 @@ export async function ensureRemoteOriginPermission(
       { host: hostname }
     );
   }
+  sessionGrantedHosts.add(hostname);
   return ok({ origin, hostname, status: 'host-unavailable' });
 }

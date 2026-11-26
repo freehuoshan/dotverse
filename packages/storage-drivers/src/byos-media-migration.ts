@@ -1,4 +1,5 @@
 import {
+  validateDynamicExternalUrl,
   validateExternalGatewayUrl,
   type StorageDriverType,
 } from '@research/shared-types';
@@ -16,19 +17,29 @@ function isPlaceholderDemoUri(uri: string): boolean {
 }
 
 /**
- * Only migrate whitelisted self-hosted media URLs that do NOT already live on the target storage.
- * External embeds (YouTube, Bilibili, manual drive.google.com/file/d/ links) are preserved untouched.
+ * Only migrate user self-hosted media URLs (on static BYOS gateways or the active custom-domain source gateway)
+ * that do NOT already live on the target storage.
+ * Third-party embeds (YouTube, Bilibili, manual drive.google.com/file/d/ links) are preserved untouched.
  */
 export function isMigratableMediaUri(
   uri: string,
   targetGatewayPrefix: string,
-  targetDriverType: StorageDriverType
+  targetDriverType: StorageDriverType,
+  sourceGatewayPrefix?: string,
+  sourceDriverType?: StorageDriverType
 ): boolean {
   const clean = uri.trim();
   if (!clean.startsWith('https://')) return false;
   if (clean.includes('drive.google.com/file/d/')) return false;
   if (isPlaceholderDemoUri(clean)) return false;
   if (uriBelongsToGateway(clean, targetGatewayPrefix, targetDriverType)) return false;
+  if (
+    sourceGatewayPrefix &&
+    sourceDriverType &&
+    uriBelongsToGateway(clean, sourceGatewayPrefix, sourceDriverType)
+  ) {
+    return validateDynamicExternalUrl(clean).ok;
+  }
   return validateExternalGatewayUrl(clean).ok;
 }
 
@@ -124,6 +135,7 @@ function inferFileNameFromUri(uri: string, mimeType: string): string {
 
 export async function migrateDocumentMediaAssets(params: {
   readonly doc: unknown;
+  readonly oldDriver?: ExternalContentStorageDriver;
   readonly newDriver: ExternalContentStorageDriver;
   readonly migratedUrlMap: Map<string, string>;
   readonly warnings: string[];
@@ -135,7 +147,13 @@ export async function migrateDocumentMediaAssets(params: {
   const mediaUris = collectAllMediaUrisFromDoc(params.doc).filter(
     (u) =>
       !params.skipMediaUris?.has(u) &&
-      isMigratableMediaUri(u, params.newDriver.gatewayPrefix, params.newDriver.driverType)
+      isMigratableMediaUri(
+        u,
+        params.newDriver.gatewayPrefix,
+        params.newDriver.driverType,
+        params.oldDriver?.gatewayPrefix,
+        params.oldDriver?.driverType
+      )
   );
   if (mediaUris.length === 0) {
     return { rewrittenDoc: params.doc, uploadedCount: 0, uploadedBytes: 0 };

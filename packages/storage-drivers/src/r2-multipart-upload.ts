@@ -1,7 +1,7 @@
 import {
   appErr,
   ok,
-  validateExternalGatewayUrl,
+  validateDynamicExternalUrl,
   type AppError,
   type Result,
 } from '@research/shared-types';
@@ -125,7 +125,7 @@ export async function uploadBlobMultipartToR2(params: {
       await abortQuietly(uploadId);
       return appErr('STORAGE_UPLOAD_FAILED', `R2 合并分片失败 (HTTP ${completeResp.status})`);
     }
-    const valid = validateExternalGatewayUrl(fallbackUri);
+    const valid = validateDynamicExternalUrl(fallbackUri);
     if (!valid.ok) return valid;
     onProgress?.(100, 'Cloudflare R2 分片上传完成！');
     return ok({ uri: fallbackUri, usedMultipart: true });

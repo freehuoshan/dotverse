@@ -1,4 +1,9 @@
 import { appErr, ok, type AppError, type Result } from './result.js';
+import {
+  ALLOWED_EXTERNAL_GATEWAY_PATTERNS,
+  validateExternalGatewayUrl,
+  validateStorageUrlOrCanonicalUri,
+} from './dynamic-url-guard.js';
 import type {
   ArticleDocumentV1,
   BookNoteDocumentV1,
@@ -8,27 +13,12 @@ import type {
   StorageDriverType,
 } from './schemas.js';
 
+export { ALLOWED_EXTERNAL_GATEWAY_PATTERNS, validateExternalGatewayUrl };
+
 export const STATEMENT_MAX_BYTES = 512;
 
 /** Hard cap for temporary zero-config trial JSON blobs on Asset Hub (media/large docs MUST use BYOS). */
 export const ONCHAIN_TRIAL_BLOB_MAX_BYTES = 8192;
-
-export const ALLOWED_EXTERNAL_GATEWAY_PATTERNS = [
-  'https://arweave.net/*',
-  'https://*.arweave.net/*',
-  'https://uploader.irys.xyz/*',
-  'https://*.ipfs.w3s.link/*',
-  'https://*.mypinata.cloud/*',
-  'https://gateway.pinata.cloud/*',
-  'https://api.pinata.cloud/*',
-  'https://uploads.pinata.cloud/*',
-  'https://*.r2.dev/*',
-  'https://*.r2.cloudflarestorage.com/*',
-  'https://*.workers.dev/*',
-  'https://script.google.com/*',
-  'https://script.googleusercontent.com/*',
-  'https://lh3.googleusercontent.com/*',
-] as const;
 
 const VALID_THEMES: ReadonlySet<SpaceTheme> = new Set([
   'serif-light',
@@ -66,85 +56,6 @@ export function assertStatementSize(payload: unknown): Result<number, AppError> 
   return ok(bytes);
 }
 
-function isAllowedHttpsHostname(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  const exactAllowed = new Set([
-    'arweave.net',
-    'uploader.irys.xyz',
-    'gateway.pinata.cloud',
-    'api.pinata.cloud',
-    'uploads.pinata.cloud',
-    'script.google.com',
-    'script.googleusercontent.com',
-    'lh3.googleusercontent.com',
-  ]);
-  if (exactAllowed.has(lower)) {
-    return true;
-  }
-  const allowedSuffixes = [
-    '.arweave.net',
-    '.ipfs.w3s.link',
-    '.mypinata.cloud',
-    '.r2.dev',
-    '.r2.cloudflarestorage.com',
-    '.workers.dev',
-  ];
-  return allowedSuffixes.some(
-    (suffix) => lower.endsWith(suffix) && lower.length > suffix.length
-  );
-}
-
-/**
- * Enforces Invariant 2 (ExternalRequest Sandbox Whitelist).
- * Only permits HTTPS URLs matching pre-declared gateway patterns or canonical ar:// / ipfs:// / r2:// URIs.
- */
-export function validateExternalGatewayUrl(
-  urlOrUri: string
-): Result<string, AppError> {
-  const trimmed = urlOrUri.trim();
-  if (!trimmed) {
-    return appErr('UNAUTHORIZED_GATEWAY', 'Empty storage URL or URI');
-  }
-  if (
-    trimmed.startsWith('ar://') ||
-    trimmed.startsWith('ipfs://') ||
-    trimmed.startsWith('r2://')
-  ) {
-    const body = trimmed.replace(/^(ar|ipfs|r2):\/\//, '');
-    if (body.length > 0 && !body.includes(' ')) {
-      return ok(trimmed);
-    }
-    return appErr('UNAUTHORIZED_GATEWAY', `Malformed canonical URI: ${trimmed}`);
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch (cause) {
-    return appErr(
-      'UNAUTHORIZED_GATEWAY',
-      `Invalid URL syntax: ${trimmed}`,
-      cause
-    );
-  }
-
-  if (parsed.protocol !== 'https:') {
-    return appErr(
-      'UNAUTHORIZED_GATEWAY',
-      `Only HTTPS gateway URLs are allowed in sandbox, got protocol ${parsed.protocol}`
-    );
-  }
-
-  if (!isAllowedHttpsHostname(parsed.hostname)) {
-    return appErr(
-      'UNAUTHORIZED_GATEWAY',
-      `Host "${parsed.hostname}" is not in the ExternalRequest whitelist`
-    );
-  }
-
-  return ok(trimmed);
-}
-
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
@@ -167,7 +78,7 @@ function isValidContentItem(val: unknown): val is ContentIndexEntryV1 {
     isStringArray(val['tags']) &&
     typeof val['contentHash'] === 'string' &&
     typeof val['contentUri'] === 'string' &&
-    validateExternalGatewayUrl(val['contentUri']).ok &&
+    validateStorageUrlOrCanonicalUri(val['contentUri']).ok &&
     typeof val['visibility'] === 'string' &&
     validVis.has(val['visibility']) &&
     typeof val['createdAt'] === 'number' &&
@@ -212,7 +123,7 @@ export function validateSpaceManifestV1(
     typeof storageConfig['primaryDriver'] !== 'string' ||
     !VALID_DRIVERS.has(storageConfig['primaryDriver'] as StorageDriverType) ||
     typeof storageConfig['publicGatewayPrefix'] !== 'string' ||
-    !validateExternalGatewayUrl(storageConfig['publicGatewayPrefix']).ok
+    !validateStorageUrlOrCanonicalUri(storageConfig['publicGatewayPrefix']).ok
   ) {
     return appErr(
       'INVALID_SCHEMA',

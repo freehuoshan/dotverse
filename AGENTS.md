@@ -52,10 +52,13 @@
 * 全网**唯一**规范部署域名为 **`dotversehub30.dot`**（由 `apps/social-hub` 单包构建，同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot` 的 `StandaloneSpaceView` 模式，以及作为独立顶级 `.dot` 域名的共享 `contenthash` + `executable.appVersion` 源）。
 * 废弃的 `apps/space-template` 与旧域名 `dotversespace30.dot` 已永久移除。**绝对禁止**重新拆回双应用，也**绝对禁止**新开 `dotversehub31.dot` 等新编号域名；所有版本发布均须在 `dotversehub30.dot` 原地升级并递增 `appVersion`。
 
-### 🔴 红线 3：沙盒与网络白名单边界（Invariant 3 — Sandbox & 11-Pattern BYOS Whitelist）
-* **绝对禁止**应用代码裸连未授权 WebSocket RPC 或向白名单外的任意外部域名发起 `fetch()`。
+### 🔴 红线 3：沙盒与网络白名单边界（Invariant 3 — Sandbox, 14-Pattern Static Fast-Lane & ADR-006 Dynamic Origin Guard）
+* **绝对禁止**应用代码裸连未授权 WebSocket RPC 或绕过统一安全护栏向任意外部域名发起 `fetch()`。
 * 所有 Polkadot 链、身份、本地 KV 与 Statement Store 交互必须统一通过 `packages/sdk-adapter`。
-* 所有链外 BYOS 读写（R2 / Pinata IPFS / Arweave）必须严格匹配 `packages/shared-types/src/guards.ts` 中的 `ALLOWED_EXTERNAL_GATEWAY_PATTERNS` 与 `apps/social-hub/product.manifest.json` 静态声明的 **11 条 `ExternalRequest` 白名单**，且外部网关读取须携带 `4.5s AbortSignal.timeout` 防失效节点拖慢界面。
+* 所有链外 BYOS 读写分为两层受控通道：
+  * **14 条静态零弹窗快车道：** R2 / Pinata IPFS / Google Drive / Arweave 默认网关严格匹配 `packages/shared-types` 的 `ALLOWED_EXTERNAL_GATEWAY_PATTERNS` 与 `apps/social-hub/product.manifest.json` 静态声明的 **14 条 `ExternalRequest` 白名单**（0 弹窗直连）；
+  * **ADR-006 动态外域授权通道：** 用户自定义 HTTPS 域名（如绑定自有域名的 R2 桶或 Phase 2D `ps-node` 节点）必须先通过 `validateDynamicExternalUrl()`（生产环境硬禁 `http://`、内网/回环/私网 IP SSRF、`.local`/`.internal`、非标准端口、含凭据 URL 及危险协议），并在访问前通过 `packages/sdk-adapter` 的 `ensureRemoteOriginPermission()` 经 Polkadot Host `requestPermission({ tag: 'Remote' })` 显式授权（发现广场批量加载严禁静默弹窗）。
+  * 所有外部网关读取须携带 `AbortSignal.timeout`（默认 `4.5s`）防失效节点拖慢界面。
 
 ### 🔴 红线 4：Statement Store 负载上限（Invariant 4 — <= 512 Bytes）
 * 所有经 Statement Store 发布的数据（`publish()` 与 `writeChannel()`），发送前**必须**通过 `packages/shared-types` 的 `assertStatementSize()` 守卫校验，确保 UTF-8 字节长度 **`<= 512`**。

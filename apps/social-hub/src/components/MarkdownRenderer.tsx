@@ -1,5 +1,5 @@
 import React from 'react';
-import { validateExternalGatewayUrl } from '@research/shared-types';
+import { isRemoteOriginSessionGranted } from '@research/sdk-adapter';
 
 interface MarkdownRendererProps {
   readonly content: string;
@@ -19,7 +19,7 @@ function renderInline(text: string): React.ReactNode[] {
     const token = match[0];
     if (token.startsWith('![')) {
       const m = /^!\[([^\]]*)\]\((https:\/\/[^)]+)\)$/.exec(token);
-      if (m && m[2] && validateExternalGatewayUrl(m[2]).ok) {
+      if (m && m[2] && isRemoteOriginSessionGranted(m[2])) {
         tokens.push(
           <img
             key={key++}
@@ -34,7 +34,7 @@ function renderInline(text: string): React.ReactNode[] {
       }
     } else if (token.startsWith('[')) {
       const m = /^\[([^\]]+)\]\((https:\/\/[^)]+)\)$/.exec(token);
-      if (m && m[2] && validateExternalGatewayUrl(m[2]).ok) {
+      if (m && m[2] && isRemoteOriginSessionGranted(m[2])) {
         tokens.push(
           <a key={key++} href={m[2]} rel="noreferrer" className="md-link">
             {m[1]}

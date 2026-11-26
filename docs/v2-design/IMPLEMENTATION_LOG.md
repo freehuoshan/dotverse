@@ -9,7 +9,7 @@
 | 阶段 | 状态 | 任务进度 | 对应目标版本 | 阻塞项 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
-| **Phase 2A**（动态外域权限 + 流式大视频续传） | 🟡 **已上线，部分宿主路径待验收** | `T-01` 已实现 / `T-02` ✅ / `T-03` 已实现 | `v1.9.1` | 真 R2 续传与取消已实测；Android `V-02` 拒绝与重启持久性、自定义域 R2 `V-06`、真实 Devnet 卡片点击 `V-07` 待补 |
+| **Phase 2A**（动态外域权限 + 流式大视频续传） | 🟡 **代码与 Android `V-02` 已闭环，待自定义域真桶** | `T-01` ✅ / `T-02` ✅ / `T-03` 已实现 | `v1.9.3` 候选 | 真 R2 续传/取消（`V-03`/`V-04`）与 Android `V-02` 全路径已通过；ADR-006 Schema 校验已对齐并修复 Android `HostTimeoutError` 绕过；仅剩自定义域 R2 真桶 `V-06` 与真链自定义域卡 `V-07` |
 | **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **真链双会话已验证并发布** | `T-04` ✅ / `T-05` 已实现 / `T-06` ✅ | `v1.9.2` | `T-06` 的 Host 夹具点击与真实 Devnet 双 Node 会话写入通过；主域和应用子域均完成回读。 |
 | **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **已上线并完成真机实测** | `T-07` ✅ / `T-08` ✅ | `v1.9.1` | `MigrationPreflightModal` 真机实开验证 + `VAT-09`~`VAT-15` & `VAT-18` 全绿 |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
@@ -21,7 +21,7 @@
 | ID | 状态 | 实测日期 | 宿主与版本 | 实测结论与局限 |
 | :--- | :--- | :--- | :--- | :--- |
 | `V-01` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` | 触发非白名单域 `https://example.com/upload` 连通性测试：宿主优雅返回 `host-unavailable`（无崩溃/无阻塞）且 Electron webview 实际放行该自定义 HTTPS 域直连（收到真实 Cloudflare `HTTP 405`），证明 `0.1.4-rc.3` 兼容自定义外域 |
-| `V-02` | 🟡 Android 真机已验证同意路径 | 2026-11-26 | Redmi K30 5G，Android 12，Polkadot Dev 1.0.0 build 66 | `requestPermission(Remote)` 探针返回 `granted`，会话内重复调用成功；真机拒绝与重启持久性待测 |
+| `V-02` | ✅ **已实测通过（同意/拒绝/冷重启持久性全闭环）** | 2026-11-26 | Redmi K30 5G，Android 12，Polkadot Dev 1.0.0 build 66 (`v1.9.2`) | 原生权限弹窗（`Allow once` / `Allow always` / `Don't allow`）实测：`Don't allow` 立即返回 `PERMISSION_DENIED_BY_USER`（0 泄露、同会话重试 `16ms` 记忆拒绝）；`Allow always` 放行直连；`am force-stop` 整机冷重启后 `Allow always`（`63ms`、0 弹窗）与 `Don't allow`（`22ms`、0 弹窗）均持久化生效；同时捕获并修复了弹窗等待 >6s 触发 `HostTimeoutError` 被误降级绕过的安全漏洞 |
 | `V-03` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 真实 `52 MiB`（`54,525,952 B`）视频 `1 MiB` 流式哈希 ~3s；第 1 片 20 MiB `200 OK` (6.5s) 后点击 `⏸` 暂停，重选同文件 **0 次新建 UploadId、跳过第 1 片** 仅传第 2/3 片并 `Complete 200 OK` (418ms)，公网 R2 `HEAD` 返回 `200 OK`, `Content-Length: 54525952`, `ETag: "149989946994c4da83ae037eb90ce346-3"` |
 | `V-04` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + 真实 Cloudflare R2 | 52 MiB 上传第 1 片传输中点击 `✕` 取消：立即中止第 1 片 `PUT` 并发出 SigV4 `DELETE ?uploadId=***`，真实 Cloudflare R2 返回 **`HTTP 204 No Content` (976ms)**，UI 提示已清理云端未合并分片 |
 | `V-05` | ✅ **已实测通过** | 2026-11-25 | Polkadot Desktop Dev `0.1.4-rc.3` + Node CLI | 线上构建 `index-Bf-N0LPr.js` gzip `422.80 kB`（较 `v1.8.0` 增量 `~31 KB < 80 KB` 预算）；真机发布短帖通过 Host `deriveEntropy` 0 弹窗自动签出 `dotverse-jcs-ed25519-v2`（全流程含 R2 上传 `4.03s`），导出离线备份经零依赖 `scripts/verify-backup.mjs` 返回 `signatureLevel: "verified-v2"`，篡改 1 字节精准拦截 |
@@ -36,7 +36,7 @@
 | ID | 状态 | 最近验证日期 | 验证类型 | 对应 Git Commit / 报告路径 |
 | :--- | :--- | :--- | :--- | :--- |
 | `VAT-01` | ✅ 通过 | 2026-11-25 | `U` | `1991b9c` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-02` | 🟡 夹具覆盖同意／拒绝，真机部分通过 | 2026-11-26 | `U`, `E`, `H` | 真 Desktop `V-01` 验证不可用时的降级；Android 同意路径有记录，拒绝与重启持久性待补；发现卡真实 Devnet 点击待 `V-07` |
+| `VAT-02` | ✅ **真机 Android + 0.29.0 Host 全通过**（真链自定义域发现卡待 `V-07`） | 2026-11-26 | `U`, `E`, `H` | 真 Desktop `V-01`、真 Android `V-02`（同意/拒绝/冷重启持久性 + `HostTimeoutError` 修复）及 `0.29.0` Host E2E 完整自定义域清单均已通过 |
 | `VAT-03` | ✅ 标准 R2 实测通过（自定义域待 `V-06`） | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 R2 ETag/CORS 验证 |
 | `VAT-04` | ✅ 通过 | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 52 MiB 流式哈希实测 |
 | `VAT-05` | ✅ **实机+真桶全通过** | 2026-11-25 | `U`, `C`, `H` | `5da2b91` + 实机 `V-03`/`V-04` 真实 Cloudflare R2 52 MiB 续传与 `204` 取消清理 |
@@ -184,3 +184,11 @@
 
 - 经同链 HTTPS 获取指定区块的运行时元数据，恢复 PAD 发布。Bulletin Block `1815044`，CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`。主域和应用子域的更新最终确认后独立回读相同 CID，`executable.appVersion=[1,9,2]`。
 - CAR HTTP 200；新 Chromium 实际加载 `index-AbCnItqY.js` 并渲染首页。原始发布即时 P2P 探针未就绪，Desktop 真机巡检未重跑。完整交易及区块见 [PROGRESS.md](../PROGRESS.md#12-2026-11-26-v192-devnet-原地发布完成)。
+
+### 2026-11-26 — ADR-006 边界对齐、`HostTimeoutError` 安全修复与 Android 真机 `V-02` 全闭环
+
+- **涉及范围：** `T-01` / `V-02` / `VAT-01` / `VAT-02`（`F-16`、`F-17`、`F-18`、`F-24`）。
+- **代码改动（全部源码 `<= 284` 行）：** `packages/shared-types/src/{dynamic-url-guard.ts,guards.ts,index.ts}`（`validateStorageUrlOrCanonicalUri` 对齐 `SpaceManifestV1` 与 ADR-006）、`packages/sdk-adapter/src/host-remote-permission.ts`（拦截 `HostTimeoutError` 防超时绕过 + `host-unavailable`/非宿主模式记录会话授权防发现卡死锁）、`packages/storage-drivers/src/{byos-media-migration.ts,byos-migration.ts,migration-planner.ts,r2-multipart-upload.ts}`（支持自定义 HTTPS 源域媒体迁移）、`apps/social-hub/src/components/MarkdownRenderer.tsx`（`isRemoteOriginSessionGranted`）、`apps/social-hub/index.html`（消除 `favicon.ico` 404），同步更新 `AGENTS.md`、`docs/DATA_SCHEMAS.md`。
+- **本地与 Host 门禁：** `npm run verify:local` **81/81** 通过；`@parity/truapi-host@0.29.0` Rust-WASM Host E2E **4/4 通过（6.1s）**（`discover-origin-host.spec.mjs` 夹具已覆盖真实自定义域 `SpaceManifestV1`）。
+- **Android 真机实测（Redmi K30 5G / Android 12 / Polkadot Dev `1.0.0 build 66`）：** 冷重启后加载最新 `v1.9.2`（`/assets/index-AbCnItqY.js`，报告 `reports/desktop-qa-patrol-1795699459143.json`：4 页签 `0px` 溢出、5 项交互全过、0 异常、0 控制台错误、0 CORS/RPC 错误、`FlightRecorder attached: true`）；原生权限弹窗 `Don't allow` 立即拦截 `PERMISSION_DENIED_BY_USER`（重试 `16ms`），`Allow always` 放行；整机 `am force-stop` 冷重启后验证 `Allow always`（`63ms`，0 弹窗）与 `Don't allow`（`22ms`，0 弹窗、0 泄露）均持久化。
+- **残留未测项：** 绑定自定义域名的 R2 测试桶（`V-06`）、真实 Devnet 自定义域发现卡点击（`V-07`）、以及带 `--remote-debugging-port=9222` 启动的 Desktop 真机巡检；本轮修复尚未原地发布为 `v1.9.3`。

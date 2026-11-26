@@ -127,3 +127,23 @@
 - **DotNS：** 主域 `contenthash` 交易 `0x5593d75aca873029b444b253fc336d7a0ace8128dd73ae965cb6ee4d98ee4fe2`，Asset Hub Block `16249684`；应用子域原子更新 `contenthash` / `executable` 的最终确认交易 `0x571e848d9f7c8b5c6ba3e553d1fd5e8363ee65fa2919ab4f30c31d7e2463c97d`。通过 `dotns content view` 独立回读两个域名均为新 CID，`dotns text view app.dotversehub30.dot executable` 返回 `appVersion: [1,9,2]`。
 - **线上与回归：** 全新 Chromium 从 `https://dotversehub30.dev-dot.li/` HTTP 200 进入应用，页面实际解析到新 CID，下载 `/assets/index-AbCnItqY.js`（HTTP 200）并渲染首页。发布候选 79/79 本地测试、4/4 `0.29.0` Host E2E，外加真实 Devnet 双会话混合与强制覆盖详见上文。独立 P2P 探针即时返回未就绪，已另行验证公开 CAR 与浏览器；未重跑桌面真机巡检。
 - **后续：** `T-06` / `VAT-18` 发布及回读已闭环；接续 Phase 2A `T-01` / `T-03`（`F-16`、`F-17`、`F-18`）的 Android `V-02` 拒绝与重启持久性、`V-06` 自定义域桶以及 `V-07` 真链卡片点击。
+
+## 13. 2026-11-26 `v1.9.2` 落盘、ADR-006 边界对齐与 Android 真机 `V-02` 全闭环
+
+- **基线落盘：** 已将 `v1.9.2` 发布回执、锁文件修复及 Devnet `T-06` 验收脚本提交至 `main`（`025082a`）并打 `v1.9.2` tag。
+- **静态白名单 vs ADR-006 动态外域边界对齐（消除 `V-06` / `V-07` / Phase 2D 共同代码阻塞）：**
+  - `packages/shared-types/src/dynamic-url-guard.ts` + `guards.ts` + `index.ts`：统一导出 `validateStorageUrlOrCanonicalUri()`，使 `SpaceManifestV1` 的 `publicGatewayPrefix` 与 `items[].contentUri` 同时支持 14 条静态快车道、canonical URI 与合规公开 HTTPS 自定义域，继续硬阻断 `http://`、私网/回环 SSRF、非标准端口与含凭据 URL（`validateExternalGatewayUrl` 仍严格守卫 14 条静态白名单）。
+  - `packages/storage-drivers/src/byos-media-migration.ts` / `byos-migration.ts` / `migration-planner.ts` / `r2-multipart-upload.ts`：支持从自定义 HTTPS 源域迁移自有媒体，同时保持 YouTube / Bilibili / 手动 Google Drive 外链原样保留。
+  - `apps/social-hub/src/components/MarkdownRenderer.tsx`：改用 `isRemoteOriginSessionGranted()`，允许已获用户动态授权的自定义域图片/链接正常渲染，同时继续中和未授权钓鱼外域与 XSS（`EC-13` 通过）。
+  - `AGENTS.md`（红线 3）与 `docs/DATA_SCHEMAS.md` 口径同步对齐。
+- **两处真机安全/体验缺陷修复与 `favicon.ico` 清理：**
+  - `packages/sdk-adapter/src/host-remote-permission.ts`：1) 修复 `host-unavailable` / 非宿主模式下点击自定义域发现卡未写入会话授权缓存导致无限锁定的问题；2) 修复 Android 真机实测中捕获的 **`HostTimeoutError` 绕过漏洞**（原生权限弹窗等待超 ~6s 时 `@parity/product-sdk-host` 返回 `HostTimeoutError`，此前误按 `host-unavailable` 放行至 `fetch()`；现严格返回 `PERMISSION_DENIED_BY_USER` + `err.remotePermTimeout`）。
+  - `apps/social-hub/index.html`：新增 `<link rel="icon" href="data:," />` 消除移动端 `favicon.ico` 404 网络报错。
+- **验证结果：**
+  - **本地门禁：** `npm run verify:local`（构建、类型检查、**81/81** 测试）全绿；所有改动源码文件均 `<= 284` 行。
+  - **Host E2E：** `DOTVERSE_CHROMIUM_PATH=/usr/bin/google-chrome npm test --prefix scratch/host-e2e`（`@parity/truapi-host@0.29.0`）**4/4 通过（6.1s）**，且 `discover-origin-host.spec.mjs` 夹具已升级为完整自定义 HTTPS 域 `SpaceManifestV1`。
+  - **Android 真机实测（`Redmi K30 5G` / Android 12 / Polkadot Dev `1.0.0 build 66`）：**
+    1. 查明此前加载旧包 `/assets/index-BwhGwOiM.js` 与 CORS 报错的根因（旧 WebView 标签长期驻留包缓存）；冷重启后自动拉取最新 `v1.9.2`（`/assets/index-AbCnItqY.js`），`CDP_PORT=9223 node scripts/desktop-qa-patrol.mjs` 四页签 `0px` 溢出、5 项交互全过、`0` 异常、`0` 控制台错误、`0` CORS/RPC 错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795699459143.json`）。
+    2. **`V-02` 全闭环通过：** 实测原生弹窗 `Don't allow` 立即返回 `PERMISSION_DENIED_BY_USER`（0 请求泄露）、同会话重试 `16ms` 记忆拒绝；`Allow always` 正常放行进入远端请求；`am force-stop` 整机冷重启后重新进入 `v1.9.2`，`Allow always`（`v02-allow2.example.org`，`63ms`、0 弹窗）与 `Don't allow`（`v02-deny2.example.org`，`22ms`、0 弹窗、0 泄露）均确认持久化。
+  - **Desktop 说明：** 本机运行中的 `polkadot-desktop-0.1.4-x86_64.AppImage` 未携带 `--remote-debugging-port=9222`，本次未强杀用户桌面进程。
+- **下一步：** 1) 若确认发布本次安全与 ADR-006 修复，原地发布为 `v1.9.3` 至 `dotversehub30.dot`；2) 按需补充绑定自定义域名的 R2 测试桶实测（`V-06` / `V-07`）及带 `--remote-debugging-port=9222` 启动 Desktop 的 `qa:patrol`；3) 按需启动 Phase 2D（`V-08` → `T-09` / `T-10`）。

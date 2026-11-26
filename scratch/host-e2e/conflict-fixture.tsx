@@ -104,6 +104,11 @@ async function renderFixture() {
       ...seed.manifest,
       dotName: custom.value.dotName,
       profile: { ...seed.manifest.profile, displayName: 'Custom domain loaded' },
+      storageConfig: { primaryDriver: 'r2', publicGatewayPrefix: 'https://example.com/dotverse-host-test/' },
+      items: seed.manifest.items.map((item) => ({
+        ...item,
+        contentUri: `https://example.com/dotverse-host-test/posts/${item.id}.json`,
+      })),
     }));
   };
   root.render(

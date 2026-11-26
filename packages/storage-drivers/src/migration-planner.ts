@@ -123,7 +123,15 @@ export async function planSpaceStorageMigration(
     const migratableForItem: string[] = [];
 
     for (const uri of mediaUris) {
-      if (isMigratableMediaUri(uri, newDriver.gatewayPrefix, newDriver.driverType)) {
+      if (
+        isMigratableMediaUri(
+          uri,
+          newDriver.gatewayPrefix,
+          newDriver.driverType,
+          oldDriver.gatewayPrefix,
+          oldDriver.driverType
+        )
+      ) {
         migratableForItem.push(uri);
         toMigrateMediaSet.add(uri);
       } else if (!uriBelongsToGateway(uri, newDriver.gatewayPrefix, newDriver.driverType)) {

@@ -61,6 +61,7 @@ export {
   getStorageDriverCapabilities,
   isPrivateOrUnsafeHostname,
   validateDynamicExternalUrl,
+  validateStorageUrlOrCanonicalUri,
   type DynamicUrlGuardOptions,
   type StorageDriverCapabilities,
   type ValidatedDynamicOrigin,
