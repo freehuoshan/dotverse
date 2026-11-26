@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** 已完成 **Milestone 1（`v0.7.0`）+ Milestone 2（`v0.8.0`）+ Milestone 3（`v0.9.0`）三阶段全量收官（25/25 项功能 100% 完成验收）**：
+* **当前所处阶段：** V2 Phase 2A–2C 已有上线版本；最新 `T-06` 修复经真链验收并随 `v1.9.2` 发布。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v1.9.1`, `appVersion: [1, 9, 1]`):** `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`（Bulletin Block `1801154`，tx `0x23e0ca580731986c586f5ef2372b1639c8be77543bb09ca90ef67e4e357390bb`；DotNS `contenthash` tx `0x6277e1b6cd9a1ea264b78fb7e4da7f2980f8d19d0ba632b2fb52cf0d1f2ba35b` @ Asset Hub Block `16208382`；`app.dotversehub30.dot` 原子更新 tx `0x222b41a319a424c17112c962c0d7c7d7806f2f92eb67e0923d3bf223014dd8d0`；P2P retrieval `380ms`；Web 网关 `HTTP/2 200`；Git 仓库已打 `v1.9.1` 正式 Tag；完成真机 Polkadot Desktop + 真实 Cloudflare R2 闭环验证：`V-01` 自定义外域实测、`V-03` 52 MiB 真视频暂停跳过第 1 片续传合并、`V-04` 取消分片 `DELETE ?uploadId=` 返回真实 R2 `HTTP 204`、`V-05` 真机 Host `deriveEntropy` 签出 Ed25519 V2 备份并通过 `scripts/verify-backup.mjs` 独立验签与 1 字节篡改拦截、`MigrationPreflightModal` 5×5 预检弹窗真机实开 + `npm run qa:patrol` 实测 `/assets/index-Bf-N0LPr.js` 零异常、零报错、零网络错误、`FlightRecorder` 已挂载；详见 `docs/v2-design/IMPLEMENTATION_LOG.md`）
+    * **Bulletin Chain 最新线上根 CID (`v1.9.2`, `appVersion: [1, 9, 2]`):** `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`（Bulletin Block `1815044`；主域 DotNS @ Asset Hub Block `16249684`；主域和应用子域回读一致；CAR 和 Web 网关均 HTTP 200，Chromium 实际加载 `/assets/index-AbCnItqY.js`；详见下文发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -21,7 +21,7 @@
   * **共享 Product Icon CID：** `bafk2bzaceaocc46iy4i4xldossa4llzw64r2xofuw4xy5da7o5qxyij2bhc5e`
   * **旧包与旧域名清理：** `apps/space-template` 与 `dotversespace30.dot` 已彻底移除/退役。
 * **本地守护进程状态：**
-  * `apps/social-hub` 在 `http://127.0.0.1:5173/` 持续运行
+  * 本次进度复核未检测到 `http://127.0.0.1:5173/` 服务或 Desktop 的 `9222` 调试端点。
 
 ---
 
@@ -52,7 +52,7 @@
 
 ---
 
-## 3. 已运行验证矩阵（本地单测 34/34 + 单一基准 `0.29.0` Desktop Host 全交互 E2E 全绿）
+## 3. M3 历史验证矩阵（`v0.9.0`）
 
 1. **本地门禁（`npm run build && npm run typecheck && npm run test`，全部源码单文件 `<= 299` 行，零红线违规）：**
    * `@research/shared-types`: 9/9 通过
@@ -93,3 +93,37 @@
 - **本地构建与自动化**。`npm run verify:local` 构建、类型检查和 79/79 测试通过。`npm ci --prefix scratch/host-e2e --offline` 成功，`npm test --prefix scratch/host-e2e` 在系统 Chromium 上运行固定 `@parity/truapi-host@0.29.0`，4/4 通过。覆盖取消后保留待同步、合并、强制覆盖、导航日志和发现页授权允许／拒绝。测试用真实 Rust-WASM 协议运行时，链状态与外域 JSON 由夹具控制。`v2-conflict-modal.test.tsx` 另覆盖冲突期间远端再更新和同步后的指针回读。
 - **真实宿主与线上回读**。Desktop Dev `0.1.4-rc.3` 线上四页签与五项交互通过，0 异常、0 控制台错误、0 网络错误，JS `index-Bf-N0LPr.js`。主域和应用子域的 DotNS `contenthash` 均回读到 `v1.9.1` 的 CID，公开网关 HTTP 200。Android Dev build 66 四页签与五项交互通过，加载 `index-BwhGwOiM.js`，刷新忽略缓存后仍相同，巡检记录 2 个控制台错误、19 个网络错误。两个真机的外域权限探针均返回 `granted`，会话内重复调用仍返回 `granted`。Android 真机拒绝和重启后的持久性仍无证据，拒绝由 0.29.0 自动化覆盖。
 - **当前阻塞及接续**。发布前继续完成新构建在真实 Devnet 的双会话链上冲突验收，并查明 Android 构建差异和 RPC／网关错误。`V-06` 仍需绑定自定义域的 R2 测试桶，且清单 Schema 仍按静态白名单拒绝自定义网关前缀和正文 URI。Phase 2D 已核对上游 `personal-space@c6b38e3` 的 OpenAPI 3.1；`cargo test --locked -p ps-node` 在 macOS 编译至 Linux 专用 `ioctl_ficlone` 失败。先确定静态白名单与动态 Host 授权的边界并取得合规的 Linux HTTPS 测试节点，再做 `V-08` → `T-09` → `T-10`。线上仍为 `v1.9.1`。
+
+## 8. 2026-11-26 进度复核
+
+- **代码和线上版本：** 本地、GitHub `main` 均为 `c1679dd`，较 `v1.9.1`（`440bbdf`）多出 `3aa246f` 和 `c1679dd` 两个提交。最新 tag 仍是 `v1.9.1`，发布配置的 `appVersion` 也是 `[1, 9, 1]`。全新 Chromium 会话从公开网关（HTTP 200）加载了 DotVerse 首页；应用 iframe 的 CID 与 `v1.9.1` 回执相同，`index-Bf-N0LPr.js` 返回 HTTP 200。
+- **干净检出无法复跑门禁：** Node `25.4.0` / npm `11.7.0` 下，根目录 `npm ci` 尝试从公开 npm 下载 `@research/sdk-adapter@0.1.0`，返回 404。`contracts/space-registry/package.json` 仍要求 `0.1.0`，本地 workspace 已是 `0.2.0`，根锁文件也保留旧记录。仅在临时 worktree 对齐合约包后，重建锁文件又因公开 npm 没有满足 `@parity/product-sdk-renderer@^0.3.2` 的版本而失败。`npm run verify:local` 在 `tsc` 处中止；`npm ci --prefix scratch/host-e2e` 成功，但 `npm test --prefix scratch/host-e2e` 缺根目录 Vite，未进入用例。上次 79/79 与 4/4 仍是历史证据。`npm run qa:patrol` 本次无法连接 Desktop CDP；ADB 确认 Redmi K30 5G / Polkadot Dev build 66 已连接，未复测权限流程。
+- **`T-06` / `VAT-08`：** 最新同步入口已有链上指针复读与冲突处理，仍需用新构建做真实 Devnet 双会话测试，核对合并／强制覆盖后的指针、两端内容和签名。当前检查在提交交易前执行，`SpaceRegistry` 的更新接口不比较预期旧指针，因此不能保证两笔几乎同时提交的交易不会互相覆盖。
+- **接续顺序：** 先恢复根目录 `npm ci` 和可复现的锁文件，从干净检出重跑构建、类型检查、本地测试及 `0.29.0` Host 套件；再验收 `T-06` 双会话并发布、回读下一版（暂定 `v1.9.2`）。Phase 2A 并行补 `V-02` 真机拒绝和重启持久性、Android 构建差异及网络错误、`V-06` 自定义域真桶和 `V-07` 真实 Devnet 卡片点击。Phase 2D 仍需先过 `V-08`，`T-09` / `T-10` 未实现。
+
+## 9. 2026-11-26 构建门禁恢复与发布预检
+
+- **修复**：`contracts/space-registry/package.json` 使用 workspace SDK `0.2.0`，`packages/sdk-adapter/package.json` 锁定根锁文件已有且与 Host 使用同一代 TrUAPI 的 Renderer `0.12.0`；根 `package.json` 按 `shared-types → sdk-adapter → storage-drivers` 排列工作区，重新生成 `package-lock.json`，移除退役 `space-template` 的旧工作区记录。`VAT-11` 缺失正文用 404 夹具，消除外网超时波动。`scratch/host-e2e/disable-node-webstorage.cjs` 使 Node 24/25 都能运行 Host 测试命令。
+- **门禁**：Node `24.11.1`／npm `11.6.2` 下根目录及 `scratch/host-e2e` 的 `npm ci`、`npm run verify:local`（构建、类型检查、79/79）及 `DOTVERSE_CHROMIUM_PATH=/usr/bin/google-chrome npm test --prefix scratch/host-e2e`（`0.29.0` Rust-WASM、4/4）通过；Node `25.4.0` 的 Host 入口也验证 4/4。候选本地 JS 为 `index-BaRPgCZ8.js`。
+- **真实 Devnet 只读预检**：通过 `wss://sys.turboflakes.io/asset-hub-paseo`，两个独立 PAPI 客户端各用本次构建的 `HostChainAdapter.getSpaceRecord` 回读同一现有空间，`manifestUri` 一致。DotNS 主域及 `app.` 子域均读到 `v1.9.1` 的 CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，应用子域 `executable.appVersion` 回读为 `[1,9,1]`，公开入口 HTTP 200。
+- **下一步：Phase 2B `T-06`（`F-14`、`F-15`）**。当前未连上 Desktop CDP (`9222`)，`pad whoami` 报本机已有会话不可读、需重新配对。恢复 Desktop Dev 调试连接与可签名会话后，在隔离测试空间自动运行 A 保留待同步 → B 更新链上指针 → A 检测冲突 → 分别验合并及强制覆盖的路径，记录交易与最终签名、指针。通过后再递增 `appVersion`，原地发布并回读。此次没有 Devnet 写入或发布。
+
+## 10. 2026-11-26 双会话真链验收与发布授权复查
+
+- **`T-06`（`F-14`、`F-15`）已通过真实 Devnet 写入验收。** `scratch/host-e2e/devnet-conflict.mts` 使用两个独立 Node 会话、不同本地 KV、真实 PAPI 连接和项目内置 Devnet 测试签名者，运行 `./node_modules/.bin/vite-node --script scratch/host-e2e/devnet-conflict.mts --write-devnet`。仅在 `qa-sync-mwx8vb8f.dotversehub30.dot` 测试空间写入短文本试用镜像。两轮均在 B 先上链后拦截 A 的同版本号覆盖并保留待同步状态；合并保留双方条目（`seq 3`），强制覆盖保留本机条目（`seq 5`）。B 独立回读两轮的真实指针及 `verified-v2` 签名；最终指针在已最终确认区块 `16240992` 回读一致。真链写入是 Node 集成验收；桌面同源 `0.29.0` 的 UI 点击由上一轮 Host E2E 覆盖。
+- **发布授权仍未恢复。** 全局 `pad 0.13.1` 已读到新会话；仓库 `pad 0.24.0` 仍提示会话格式不兼容。DotNS 链上复核：新会话的根地址和产品地址对 `dotversehub30.dot`、`app.dotversehub30.dot` 的 `isAuthorised` 均为 `false`。主域所有者 H160 为 `0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`。下一步使用具备两条记录更新权限的发布会话，再递增 `appVersion`、原地发布 `v1.9.2` 并回读。此次未改线上应用记录。
+
+## 11. 2026-11-26 `v1.9.2` 候选构建与发布尝试
+
+- **签名已恢复。** 使用仓库 `pad 0.24.0` 重新配对，`npx --no-install pad whoami --env devnet` 返回 Product address `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc`，H160 与主域所有者一致。手机批准后 PAD 找到 Bulletin slot，但该 slot 在链上未查到可用授权；PAD 计划回退公共池，未跑到公共池上传验收。
+- **候选门禁通过。** `apps/social-hub/polkadot-app-deploy.config.ts` 和 `hub-controller.ts` 的诊断版本已更新至 `1.9.2`。Node `24.11.1` 上 `npm run verify:local`（构建、类型检查、79/79 测试）与 `0.29.0` Rust-WASM Host E2E（4/4）通过，候选 JS 为 `index-AbCnItqY.js`。
+- **发布阻塞已转为 RPC。** PAD `0.24.0` 的默认 `devnet` DotNS 合约与项目现行合约不同，预检误报域名 `available`，运行在注册或签名前被中止。`scripts/pad-devnet.environments.json` 固定项目现行 DotNS 合约；采用这些地址后，Node 24/25 的发布重试均在 Asset Hub `ReviveApi.address` 预检连续超时，未生成新 CID 或发布回执。网络跟踪显示 PAPI 的 `Metadata_metadata_at_version` 请求启动后未返回，原始短 `state_call` 则能查到正确 H160。全新 Chromium 仍从网关 HTTP 200 加载 `v1.9.1` 原 CID 与 `index-Bf-N0LPr.js`。
+- **接续 `T-06` / `VAT-18`（`F-14`、`F-15`）：** 待 Asset Hub RPC 可稳定加载运行时元数据后，在根目录运行 `npx --no-install pad ./apps/social-hub/dist dotversehub30.dot --env devnet --environment-file scripts/pad-devnet.environments.json --no-transfer-to-signedin-user`。确认 PAD 预检识别为已持有的现有域名后继续，只做原地升级。发布后回读主域、应用子域 `contenthash`、`executable.appVersion` 和网关实际加载的 JS。
+
+## 12. 2026-11-26 `v1.9.2` Devnet 原地发布完成
+
+- **发布修复：** 使用临时本地 RPC 中继，将超时的 `Metadata_metadata_at_version` 查询按原区块哈希经同链 HTTPS JSON-RPC 读取；其它 RPC 和签名仍沿用 PAD 正常路径。用 `scripts/pad-devnet.environments.json` 固定现行合约，预检确认主域 `owned by you`；手机批准主域内容关联，应用子域沿用其既有签名者原子更新。
+- **Bulletin：** 根 CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`，区块 `1815044`，交易 `0x9aead8b0df297619267a374f79d275324e69a7fac66deb8ae7839fcf395c2a22`；最终性复核确认全部 12 个块，IPFS CAR HTTP 200（`3153094` 字节）。
+- **DotNS：** 主域 `contenthash` 交易 `0x5593d75aca873029b444b253fc336d7a0ace8128dd73ae965cb6ee4d98ee4fe2`，Asset Hub Block `16249684`；应用子域原子更新 `contenthash` / `executable` 的最终确认交易 `0x571e848d9f7c8b5c6ba3e553d1fd5e8363ee65fa2919ab4f30c31d7e2463c97d`。通过 `dotns content view` 独立回读两个域名均为新 CID，`dotns text view app.dotversehub30.dot executable` 返回 `appVersion: [1,9,2]`。
+- **线上与回归：** 全新 Chromium 从 `https://dotversehub30.dev-dot.li/` HTTP 200 进入应用，页面实际解析到新 CID，下载 `/assets/index-AbCnItqY.js`（HTTP 200）并渲染首页。发布候选 79/79 本地测试、4/4 `0.29.0` Host E2E，外加真实 Devnet 双会话混合与强制覆盖详见上文。独立 P2P 探针即时返回未就绪，已另行验证公开 CAR 与浏览器；未重跑桌面真机巡检。
+- **后续：** `T-06` / `VAT-18` 发布及回读已闭环；接续 Phase 2A `T-01` / `T-03`（`F-16`、`F-17`、`F-18`）的 Android `V-02` 拒绝与重启持久性、`V-06` 自定义域桶以及 `V-07` 真链卡片点击。

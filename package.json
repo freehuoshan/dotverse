@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*",
+    "packages/shared-types",
+    "packages/sdk-adapter",
+    "packages/storage-drivers",
     "apps/*",
     "contracts/*"
   ],

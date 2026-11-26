@@ -6,7 +6,7 @@
   "types": "./dist/index.d.ts",
   "dependencies": {
     "@research/shared-types": "0.1.0",
-    "@research/sdk-adapter": "0.1.0"
+    "@research/sdk-adapter": "0.2.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

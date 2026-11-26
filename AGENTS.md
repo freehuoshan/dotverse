@@ -73,10 +73,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v1.9.1`（V2.0 渐进式主权 Phase 2A + 2B + 2C 全量落地上线并完成实机 + 真桶全链路验证：动态外域权限与 SSRF 护栏、1 MiB 流式哈希与真实 R2 52 MiB 断点续传/取消 `204` 清理、RFC 8785 JCS 规范化 + Host `deriveEntropy` Ed25519 V2 实时真签名与独立 CLI 验签、跨设备冲突检测合并、5×5 跨存储迁移前置预检弹窗 UI 与 60 步多账号/多存储混沌状态机；并在 `v1.8.0` 三阶段 25/25 功能 + `EC-01`~`EC-19` 全加固基线上平滑原地升级）**
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`（Bulletin Block `1801154`，Asset Hub `dotversehub30.dot` Block `16208382` / `app.dotversehub30.dot` 原子更新，`appVersion: [1, 9, 1]`，P2P retrieval `380ms` & Web 网关 `HTTP/2 200`）。
+* **当前已验证基线版本：`v1.9.2`**（V2 Phase 2A–2C 已上线，`T-06` 跨设备冲突修复已通过真实 Devnet 双会话写入、合并、强制覆盖及签名回读；具体功能证据见 `docs/v2-design/IMPLEMENTATION_LOG.md`）。
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`（Bulletin `1815044`，主域 Asset Hub `16249684`；主域与应用子域回读一致，`appVersion: [1,9,2]`，IPFS CAR 和 Web 网关均 HTTP 200；见 `docs/PROGRESS.md` 发布回执）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 共 25 项核心功能 + V2.0 Phase 2A/2B/2C（`T-01`~`T-08`）全部实现；本地门禁 `78/78` 测试全绿 + 全仓 `<= 300` 行与 SDK 边界全绿 + 真机 Polkadot Desktop + 真实 Cloudflare R2 实测（`V-01`/`V-03`/`V-04`/`V-05`/`V-07` + `verify-backup.mjs` 真 Ed25519 V2 验签与 1 字节篡改拦截 + `MigrationPreflightModal` 实测 + `npm run qa:patrol` 加载 `/assets/index-Bf-N0LPr.js`、`0` 异常/`0` 报错/`0` 网络错误、`FlightRecorder` 已挂载）全绿。
+  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-08` 已实现。`v1.9.2` 本地门禁 `79/79`，`0.29.0` Rust-WASM Host E2E `4/4`，公开 Chromium 加载 `/assets/index-AbCnItqY.js`。后续真实宿主和外域验收缺口见 `docs/PROGRESS.md`。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。

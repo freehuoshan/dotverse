@@ -189,6 +189,8 @@ describe('V2.0 Phase 2B & 2C: Conflict Detection, Offline Verifier, 5x5 Migratio
     };
 
     const localMap = new Map<string, unknown>([['vid_big', doc1], ['vid_yt', doc2]]);
+    const fetchMissingItem = vi.fn(async (_input: RequestInfo | URL) => new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', fetchMissingItem);
 
     // 1. Target = trial mirror -> blocked by TARGET_NO_MEDIA
     const trialPlan = await planSpaceStorageMigration({
@@ -215,6 +217,7 @@ describe('V2.0 Phase 2B & 2C: Conflict Detection, Offline Verifier, 5x5 Migratio
     expect(gdrivePlan.value.unreachableItemIds).toEqual(['enc_missing']);
     expect(gdrivePlan.value.externalLinksPreservedCount).toBe(1); // YouTube link preserved
     expect(gdrivePlan.value.encryptedEnvelopesCount).toBe(1);
+    expect(fetchMissingItem).toHaveBeenCalledWith(manifest.items[2]!.contentUri, expect.any(Object));
 
     // Without opt-in -> blocked; with both opt-ins -> ready!
     expect(assertMigrationPlanReady(gdrivePlan.value).ok).toBe(false);

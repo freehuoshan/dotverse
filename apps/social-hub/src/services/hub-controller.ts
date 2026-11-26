@@ -63,7 +63,7 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
-    installGlobalDiagnosticsHandle('1.9.1');
+    installGlobalDiagnosticsHandle('1.9.2');
     registerDiagnosticsContextProvider(() => ({
       adapterMode: this.adapter.mode,
       account: this.adapter.getCurrentAccount()?.address ?? null,

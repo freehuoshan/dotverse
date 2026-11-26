@@ -15,10 +15,10 @@
 
 ---
 
-## 1. 全量功能状态总览（截至 v0.9.0 — M3 创作者批量迁入自由与协议完备，25/25 全量收官）
+## 1. 25 项核心功能基线（M1–M3）与后续迭代状态
 
 * **统计：** 共 `25` 项设计功能 — `✅ 完整实现 25 项` · `🟡 MVP 简化版 0 项` · `⬜ 未实现 0 项`
-* **线上唯一规范部署域名（单域名架构）：** `dotversehub30.dot` (`v0.9.0`, CID `bafybeigb3c5udkol7jnh2hytjwm4rdf6mggn4lufprdgrpjbgxy4bcsvam`，Bulletin Block `1756975`，IPFS `HTTP 200`)
+* **线上唯一规范部署域名（单域名架构）：** `dotversehub30.dot` 当前为 `v1.9.2`；公开网关复核加载 `index-AbCnItqY.js`，CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`。25/25 是核心功能历史验收基线，不代表 V2 后续改动已全部验收。见 [发布回执](./PROGRESS.md#12-2026-11-26-v192-devnet-原地发布完成)。
 
 ### 模块 A：基础架构、Host 容器适配与 DotNS 域名主权
 
@@ -47,8 +47,8 @@
 | `F-11` | 圈内端到端加密（`X25519-AES-256-GCM` `EncryptedPayloadEnvelopeV1`） | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `host-individuality.ts` (`deriveAccountX25519Keypair` 经 Host `deriveEntropy` 派生真实 X25519 私钥)、`host-circle-ops.ts` (`dotverse://circle-members/<circleId>` 链上登记圈成员 X25519 公钥)、`StudioEditorPanel.tsx` (`select[aria-label="加密目标社群"]` 动态圈子与公钥数量选择)；已在 `0.29.0` Desktop Host E2E 实测端到端加密发布与解密回读 |
 | `F-12` | 书单（`book_list`）、图文媒体动态（`media_post`）、`private` 私密可见性及一键批量导入 Markdown / Obsidian 笔记 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `m3-content-ops.ts` (`batchImportMarkdownNotesToSpace`、`publishBookListToSpace`、`publishMediaPostToSpace`)、`BatchMarkdownImporter.tsx`、`StudioEditorPanel.tsx`（含 `private` 仅自己私钥解密 `private-self` 自加密信封）；`0.29.0` Desktop Host E2E 实测通过 |
 | `F-13` | Local-First 自动保存草稿箱、历史内容二次编辑/下架、备份下载与导入恢复 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `local-kv-store.ts` / `StudioEditorPanel.tsx` / `StorageSovereigntyCard.tsx` / `PublishedItemsCard.tsx`：草稿自动保存、原地编辑、删除同步链上索引、`.json` 备份导出（含沙盒内 JSON 预览）与导入恢复，在 `0.29.0` 真 Host 全通 |
-| `F-14` | 多账户切换时按账户隔离本地 KV 并自动从链上回填该账户已有空间 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `AccountScopedLocalRepo`（`acct:<ss58>:*` 隔离）+ `syncAccountSpaceContext()`（新设备/切账户自动从 Asset Hub `manifestUri` 恢复空间），单测 + 真 Host 全绿；后续 `T-06` 实现按 namehash 读取最新指针，指针换址与同版本号回归通过；0.29.0 Host 点击通过（链状态使用夹具），真实 Devnet 双会话验收待补 |
-| `F-15` | `SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 成员同步 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `packages/shared-types/src/m3-validators.ts` (`verifySpaceManifestSignature` + `canonicalizeManifestForSigning`)、`m3-content-ops.ts` (`syncCircleMembershipToManifest`)、`CirclesPanel.tsx`（创建/加入社群自动同步 `manifest.circles`）与 `✓ 清单签名已验证` 徽章；后续 `T-06` 合并、强制覆盖及远端再变更本地通过；0.29.0 Host 点击通过（链状态使用夹具），新版本发布回读待补 |
+| `F-14` | 多账户切换时按账户隔离本地 KV 并自动从链上回填该账户已有空间 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `AccountScopedLocalRepo`（`acct:<ss58>:*` 隔离）+ `syncAccountSpaceContext()`（新设备/切账户自动从 Asset Hub `manifestUri` 恢复空间）；后续 `T-06` 的 0.29.0 Host 夹具点击与真实 Devnet 双 Node 会话写入均通过，包括同版本号换址拦截和保留待同步状态。 |
+| `F-15` | `SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 成员同步 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `packages/shared-types/src/m3-validators.ts` (`verifySpaceManifestSignature` + `canonicalizeManifestForSigning`)、`m3-content-ops.ts` (`syncCircleMembershipToManifest`)、`CirclesPanel.tsx` 与验签徽章；`T-06` 的合并与强制覆盖已回读真实 Devnet 新指针和有效 V2 签名，修复已随 `v1.9.2` 发布。 |
 
 ### 模块 D：链外白名单 BYOS 存储与媒体资产
 
@@ -72,7 +72,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `F-22` | 零续费单域名共享空间查看器（`dotversehub30.dot/?space=` / 独立 `.dot` 自动复用主站 CID） | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `apps/social-hub/src/components/StandaloneSpaceView.tsx` + `space-mode.ts`，已收敛为单域名零弹窗只读空间模式，三代 Host 实测通过 |
 | `F-23` | Markdown 富文本渲染与产品化多页签导航界面 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `TopNavBar.tsx`（发现/我的空间/创作/社群 4 页签 + 账号菜单）、`MarkdownRenderer.tsx`（安全 React 富文本渲染与写作实时预览）、去重并发缓存发现广场；32/32 单测 + 三代真 Host 全交互点击全绿 |
-| `F-24` | `product.manifest.json` 正式域名对齐与静态权限收口 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `apps/social-hub/product.manifest.json` 已收口为 `dotversehub30.dot` 并与 `ALLOWED_EXTERNAL_GATEWAY_PATTERNS` 11 条 BYOS 白名单完全一致；冗余 `apps/space-template` 已彻底删除 |
+| `F-24` | `product.manifest.json` 正式域名对齐与静态权限收口 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `apps/social-hub/product.manifest.json` 使用 `dotversehub30.dot`，与 `ALLOWED_EXTERNAL_GATEWAY_PATTERNS` 的 14 条静态模式一致（含 Google Drive 的 3 条）；`apps/space-template` 已移除。静态规则与 ADR-006 动态授权的边界仍待对齐。 |
 | `F-25` | （可选增强）Polkadot App Pocket 个人 `.dot` 知识名片卡 | ✅ 已完成 | ✅ 单测+真Host E2E | ✅ 已验收 | `packages/sdk-adapter/src/host-pocket-card.ts` (`buildDotVersePocketCardFace` + `syncPocketKnowledgeCard`：生成符合 `@parity/product-sdk-renderer` `androidLimits` 零错误/零警告的 `RendererNode` 树并对接 `getPocketManager()`) + `MySpaceHeroCard.tsx`（`生成 Pocket 知识名片卡`）；`0.29.0` Desktop Host E2E 实测通过 |
 
 ---
@@ -123,3 +123,7 @@
 | 2026-11-25 | `v1.9.1` | V2.0 真机+真桶全链路闭环（`V-01`/`V-03`/`V-04`/`V-05`/`V-07` + `VAT-01`~`VAT-15`/`VAT-18`） | **在真实 `Polkadot Desktop Dev 0.1.4-rc.3` 与真实 Cloudflare R2 桶上完成 V2.0 全链路实测，并顺手补齐两处真机发现的 UI/签名接线后原地升级 `v1.9.1`：** 1) **`V-01` 实测：** 非白名单域 `https://example.com/upload` 在 `0.1.4-rc.3` 优雅降级 `host-unavailable` 且直出 HTTPS `PUT` 收到真实 Cloudflare `405`；2) **`V-04` 实测：** 52 MiB 视频上传中点击 `✕` 立即中止分片并向真实 R2 发出 SigV4 `DELETE ?uploadId=`，实测返回 **`HTTP 204` (976ms)**；3) **`V-03` 实测：** 52 MiB 视频 `1 MiB` 流式哈希 ~3s → 第 1 片 20 MiB `200 OK` 后点 `⏸` 暂停 → 重选同文件 **0 次新建 `UploadId`、跳过第 1 片** 续传第 2/3 片并 `CompleteMultipartUpload 200 OK`，公网 R2 `HEAD` 实测 `Content-Length: 54525952`、`ETag: "...-3"`；4) **`v1.9.1` 闭环修复并原地推链（CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，Bulletin Block `1801154`，Asset Hub Block `16208382`，P2P `380ms`）：** 将 Host `deriveEntropy` Ed25519 V2 真签名（0 弹窗）接入 `signAndUploadManifest` 并接入 `MigrationPreflightModal` 至 `StorageSovereigntyCard`；5) **`V-05` + `VAT-08` + `VAT-11` + `VAT-15` 真机实测：** 真机发短帖自动升级为 `dotverse-jcs-ed25519-v2`（`manifestSeq: 1`）→ 导出真实离线备份经零依赖 `node scripts/verify-backup.mjs` 通过 **`signatureLevel: "verified-v2"`**，篡改 1 字节精准拒绝 → 真机打开 `MigrationPreflightModal` 验证条目/媒体统计正常 → 清理测试帖 → `npm run qa:patrol` 加载 `/assets/index-Bf-N0LPr.js` 全项 `OK`、`0` 异常、`0` 报错、`0` 网络错误。 |
 | 2026-11-26 | `main` @ `3aa246f` | Phase 2B `T-06`（`F-14`、`F-15`） | **本地验证**：`npm run verify:local` 构建、类型检查及 79/79 测试通过，含 `v2-conflict-modal.test.tsx`。当前检出缺少 `scratch/host-e2e`，待补设备 B 更新链上指针后的两会话回归、`0.29.0` Desktop Host 点击验收和发布回读。续作顺序见 [PROGRESS.md](./PROGRESS.md)。 |
 | 2026-11-26 | `main` 工作区 | Phase 2B `T-06`（`F-14`、`F-15`）与 Phase 2A `V-02`、`V-07`（`F-16`、`F-18`） | **79/79 本地门禁与 4/4 Rust-WASM Host 浏览器用例通过**。冲突处理回归覆盖指针换址、同版本号、再次变更和处理后回读；发现页未点击时零授权请求，点击后记录一次同意或拒绝。真实 Desktop 线上巡检通过，Android 四页签交互通过且外域授权探针返回 `granted`，但 Android 使用不同 JS 构建且有网络错误。真实 Devnet 双会话及新版本发布待验收。 |
+| 2026-11-26 | `main` @ `c1679dd` | `F-14`、`F-15`、`F-16`、`F-18`、`F-24` | **进度复核：** GitHub `main` 已包含 `T-06` 修复；公开 Devnet 网关 HTTP 200，实际加载 `v1.9.1` 应用。上次 79/79 与 4/4 为历史证据：本次干净检出的 `npm ci` 因工作区依赖版本冲突失败；临时对齐后又遇到公开 npm 无匹配的 Renderer 版本。构建与 Host E2E 未能重跑；`T-06` 真链双会话、`V-02` 剩余路径、`V-06` 和 `V-07` 真链卡片仍待验证。 |
+| 2026-11-26 | `main` 工作区 | `F-01`、`F-02`、`F-14`、`F-15`、`F-16`、`F-18`、`F-25` | **本地门禁恢复：** 对齐 SDK 工作区版本与 Renderer `0.12.0`、修复首次构建顺序、固定迁移用例的 404 夹具并兼容 Node 24/25 Host 测试入口。`npm run verify:local` 重新通过（79/79），Rust-WASM `0.29.0` E2E 4/4。两个独立 RPC 客户端读取现有 `SpaceRegistry` 指针一致，DotNS 主域及应用子域确认仍为 `v1.9.1`；真链双会话写入与新版本发布仍待完成。 |
+| 2026-11-26 | `main` 工作区 | Phase 2B `T-06` / `VAT-08`（`F-14`、`F-15`） | **真实 Devnet 双会话写入通过**：隔离测试空间 `qa-sync-mwx8vb8f.dotversehub30.dot`，合并 `seq 3`、强制覆盖 `seq 5`，独立回读指针、条目及 `verified-v2`，最终指针在 Asset Hub 已最终确认区块 `16240992` 回读。新配对账号对主域和应用子域的 `isAuthorised` 均为 false，未发布 `v1.9.2`。 |
+| 2026-11-26 | `v1.9.2` | `T-06` / `VAT-18`（`F-14`、`F-15`） | **已原地发布并验证。** 79/79 本地测试、4/4 Host E2E 和真实双会话冲突验收通过。Bulletin `1815044`，CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`；主域及应用子域回读一致，`executable.appVersion=[1,9,2]`，CAR HTTP 200，公开网关实际加载新 `index-AbCnItqY.js`。 |

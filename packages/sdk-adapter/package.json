@@ -19,7 +19,7 @@
     "@parity/product-sdk-host": "^0.34.0",
     "@parity/product-sdk-individuality": "^0.11.7",
     "@parity/product-sdk-local-storage": "^0.3.26",
-    "@parity/product-sdk-renderer": "^0.3.2",
+    "@parity/product-sdk-renderer": "0.12.0",
     "@parity/product-sdk-signer": "^0.17.10",
     "@parity/product-sdk-tx": "^0.5.10",
     "@polkadot-labs/hdkd": "^0.0.28",

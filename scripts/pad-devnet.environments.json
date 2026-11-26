@@ -1,0 +1,27 @@
+{
+  "environments": [
+    {
+      "id": "devnet",
+      "tld": "dot",
+      "contracts": {
+        "DOTNS_PROTOCOL_REGISTRY": "0xdDF3D3838Ff056F15602fC5a65927f185679C36F",
+        "DOTNS_REGISTRAR": "0xc609e0c2DAB4433d55a32FB098Db8788C1956302",
+        "DOTNS_REGISTRAR_CONTROLLER": "0x59dcF8BfFFa7239243785C3fC336D8Bb22312e8c",
+        "DOTNS_REGISTRY": "0xb052E5EfC5ADEff1f21d48DEfb5169Cb394A1a73",
+        "DOTNS_POP_CONTROLLER": "0xC3a3EdAb753F91488fD84E6134b5b0325dc22452",
+        "DOTNS_RESOLVER": "0xFcB74C073a2d14dc65B178Bb873f4dE51318DDC2",
+        "DOTNS_CONTENT_RESOLVER": "0x7e75491ecfb04900EB05ee63CABA2B33900aABB5",
+        "DOTNS_REVERSE_RESOLVER": "0x736e067290AE71f841399575ABfc8b2BAA5Eed7E",
+        "POP_RULES": "0xD5Ee34610F06f7FF4668aB4fabE2393B65a43AE7"
+      }
+    }
+  ],
+  "chains": [
+    {
+      "id": "asset-hub",
+      "endpoints": {
+        "devnet": { "wss": ["wss://sys.turboflakes.io/asset-hub-paseo", "wss://asset-hub-paseo-rpc.n.dwellir.com"] }
+      }
+    }
+  ]
+}

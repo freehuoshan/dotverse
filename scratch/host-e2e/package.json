@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --no-webstorage ./node_modules/@playwright/test/cli.js test --workers=1"
+    "test": "node --require ./disable-node-webstorage.cjs ./node_modules/@playwright/test/cli.js test --workers=1"
   },
   "devDependencies": {
     "@parity/truapi-host": "0.29.0",

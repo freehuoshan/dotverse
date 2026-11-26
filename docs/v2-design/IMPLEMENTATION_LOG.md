@@ -4,13 +4,13 @@
 
 ---
 
-## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.1`）
+## 1. 当前进度总览（Baseline: `v1.8.0` @ `7538836` → Live `v1.9.2`）
 
 | 阶段 | 状态 | 任务进度 | 对应目标版本 | 阻塞项 / 备注 |
 | :--- | :--- | :--- | :--- | :--- |
 | **V2-D 详细设计评审** | ✅ **用户已接受** | 7/7 设计文档完稿，ADR-006~010 拍板 | — | 2026-11-25 确认接受，进入分阶段实施 |
-| **Phase 2A**（动态外域权限 + 流式大视频续传） | ✅ **已上线并完成真机/真桶实测** | `T-01` ✅ / `T-02` ✅ / `T-03` ✅ | `v1.9.1` | `V-01`/`V-03`/`V-04`/`V-07` 真机+真 R2 桶全通过；仅 Android `V-02` 与自定义域 R2 `V-06` 待接入对应设备/域名复验 |
-| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **已上线并完成真机实测** | `T-04` ✅ / `T-05` ✅ / `T-06` ✅ | `v1.9.1` | `V-05` 真机 Host `deriveEntropy` Ed25519 V2 实时签出 + `scripts/verify-backup.mjs` 独立真验签与 1 字节篡改拦截全通过 |
+| **Phase 2A**（动态外域权限 + 流式大视频续传） | 🟡 **已上线，部分宿主路径待验收** | `T-01` 已实现 / `T-02` ✅ / `T-03` 已实现 | `v1.9.1` | 真 R2 续传与取消已实测；Android `V-02` 拒绝与重启持久性、自定义域 R2 `V-06`、真实 Devnet 卡片点击 `V-07` 待补 |
+| **Phase 2B**（JCS 真验签 + 冲突保护 + 离线校验） | ✅ **真链双会话已验证并发布** | `T-04` ✅ / `T-05` 已实现 / `T-06` ✅ | `v1.9.2` | `T-06` 的 Host 夹具点击与真实 Devnet 双 Node 会话写入通过；主域和应用子域均完成回读。 |
 | **Phase 2C**（5×5 迁移预检 + 混沌门禁） | ✅ **已上线并完成真机实测** | `T-07` ✅ / `T-08` ✅ | `v1.9.1` | `MigrationPreflightModal` 真机实开验证 + `VAT-09`~`VAT-15` & `VAT-18` 全绿 |
 | **Phase 2D**（可选 `ps-node` 自托管节点驱动） | ⚪ 未开始（按需） | `T-09` ⬜ / `T-10` ⬜ | `v2.0.0` | 前置实测：`V-08`（复用 `freehuoshan/personal-space` 二进制） |
 
@@ -36,13 +36,13 @@
 | ID | 状态 | 最近验证日期 | 验证类型 | 对应 Git Commit / 报告路径 |
 | :--- | :--- | :--- | :--- | :--- |
 | `VAT-01` | ✅ 通过 | 2026-11-25 | `U` | `1991b9c` / `packages/storage-drivers/test/v2-phase2a-resumable-and-origin.test.ts` |
-| `VAT-02` | ✅ Desktop 通过（Android 待 `V-02`） | 2026-11-25 | `U`, `H` | `9d4962e` + 实机 `V-01` 验证 |
+| `VAT-02` | 🟡 夹具覆盖同意／拒绝，真机部分通过 | 2026-11-26 | `U`, `E`, `H` | 真 Desktop `V-01` 验证不可用时的降级；Android 同意路径有记录，拒绝与重启持久性待补；发现卡真实 Devnet 点击待 `V-07` |
 | `VAT-03` | ✅ 标准 R2 实测通过（自定义域待 `V-06`） | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 R2 ETag/CORS 验证 |
 | `VAT-04` | ✅ 通过 | 2026-11-25 | `U`, `H` | `5da2b91` + 实机 52 MiB 流式哈希实测 |
 | `VAT-05` | ✅ **实机+真桶全通过** | 2026-11-25 | `U`, `C`, `H` | `5da2b91` + 实机 `V-03`/`V-04` 真实 Cloudflare R2 52 MiB 续传与 `204` 取消清理 |
 | `VAT-06` | ✅ **实机全通过** | 2026-11-25 | `U`, `X`, `H` | `c0115d6`, `8098d99` + 实机 `legacy-v1` 自动平滑升级为 `verified-v2` |
 | `VAT-07` | ✅ **实机全通过** | 2026-11-25 | `U`, `C`, `H` | `c0115d6`, `aa14ca4`, `8098d99` + 实机 1 字节篡改拦截 |
-| `VAT-08` | ✅ **实机全通过** | 2026-11-25 | `U`, `X`, `H` | `aa14ca4`, `8098d99` + 真机导出备份实跑 `scripts/verify-backup.mjs` |
+| `VAT-08` | ✅ 离线备份验签与真链双会话通过 | 2026-11-26 | `U`, `X`, `E`, `H` + Devnet Node 集成 | 上线版真机备份经独立 CLI 验签；最新冲突回归在两个独立 Devnet Node 会话中完成写入与验签，另有受控 Rust-WASM Host UI 点击记录。 |
 | `VAT-09` | ✅ 通过 | 2026-11-25 | `C` | `aa14ca4` / `v2-phase2bc-conflict-migration-chaos.test.ts` + `chaos-sovereignty.test.ts` |
 | `VAT-10` | ✅ 通过 | 2026-11-25 | `C` | `aa14ca4` / `v2-phase2bc-conflict-migration-chaos.test.ts` |
 | `VAT-11` | ✅ **实机 UI 全通过** | 2026-11-25 | `U`, `C`, `H` | `aa14ca4`, `8098d99` + 真机实开 `MigrationPreflightModal` |
@@ -52,7 +52,7 @@
 | `VAT-15` | ✅ 通过 | 2026-11-25 | `H` | `reports/desktop-qa-patrol-1795613259873.json`（4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常/报错/断网） |
 | `VAT-16` | ⚪ Phase 2D 未开始 | — | `U`, `H` | 按需实施 `T-09`~`T-10` |
 | `VAT-17` | ⚪ Phase 2D 未开始 | — | `U`, `C` | 按需实施 `T-09`~`T-10` |
-| `VAT-18` | ✅ 通过 | 2026-11-25 | `H` | `dotversehub30.dot` `v1.9.1`（CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，真机加载 `/assets/index-Bf-N0LPr.js`） |
+| `VAT-18` | ✅ 发布及网关回读通过 | 2026-11-26 | 链与 Chromium | `dotversehub30.dot` `v1.9.2`（新 CID、`appVersion: [1,9,2]`、CAR HTTP 200、Chromium 实际加载 `/assets/index-AbCnItqY.js`）；该版暂未补跑 Desktop 真机巡检。 |
 
 ---
 
@@ -159,3 +159,28 @@
 - 真实 Desktop `npm run qa:patrol` 加载 `index-Bf-N0LPr.js`，四页签与五项互动通过，0 异常、0 console.error、0 网络错误。Android build 66 的四页签与五项互动通过，加载 `index-BwhGwOiM.js`，忽略缓存刷新仍同，巡检有 2 个控制台错误和 19 个网络错误。两台设备在当前会话均返回 `Remote: granted`，Android 的拒绝和持久性仍需实测。
 - 主域与应用子域均回读到历史 `v1.9.1` CID `bafybeidpquplofhgxtxzytx7dyrwb6hpizxrb3ve2sqgwtv227f6jxo5a4`，公开网关 HTTP 200。当前候选未发布。
 - `V-06` 仍需 R2 自定义域测试桶，`validateSpaceManifestV1` 的静态 URL 校验也需与 ADR-006 的动态策略对齐。`V-08` 已核对 `personal-space@c6b38e3` 的 OpenAPI 3.1。上游 `cargo test --locked -p ps-node` 在 macOS 因 Linux 专用 `ioctl_ficlone` 无法编译，尚需符合项目授权边界的 Linux HTTPS 测试节点。
+
+### 2026-11-26 — `c1679dd` 进度复核
+
+- 公开 Devnet 网关 HTTP 200，浏览器实际加载 `v1.9.1` CID 和 `index-Bf-N0LPr.js`；GitHub `main` 已合入最新两笔 `T-06` 提交。
+- 本次干净检出因 workspace 版本冲突和公开 npm Renderer 版本缺失，未能重跑本地及 Host 门禁。Desktop CDP 不可达；Android build 66 已识别，未复跑授权路径。命令结果与接续顺序见 [PROGRESS.md](../PROGRESS.md#8-2026-11-26-进度复核)。
+
+### 2026-11-26 — 本地门禁恢复与 `T-06` 发布预检
+
+- **`VAT-11`、`VAT-13`**：修复 workspace 依赖与排序、沿用已锁定的 Renderer `0.12.0`、将缺失正文固定为本地 404 夹具；Node 24 构建、类型检查和 79/79 通过。
+- **`VAT-02`、`VAT-08` 自动化**：兼容 Node 24/25 的 `@parity/truapi-host@0.29.0` 入口实跑 Chromium 4/4，链状态和外域返回仍为夹具。真实 Devnet 上仅验证两个独立 RPC 客户端读取现有 `SpaceRegistry` 指针一致，未做双会话写入。
+- **`VAT-18` 只读预检**：主域及应用子域 `contenthash` 与线上 `v1.9.1` 回执一致，`executable.appVersion` 为 `[1,9,1]`。Desktop CDP 尚未连上，本机 `pad` 的旧发布会话无法读取。完整记录见 [PROGRESS.md](../PROGRESS.md#9-2026-11-26-构建门禁恢复与发布预检)。
+
+### 2026-11-26 — `VAT-08` 真链双会话写入通过
+
+- 隔离试验空间 `qa-sync-mwx8vb8f.dotversehub30.dot` 使用项目 Devnet 测试签名和两个独立 Node 会话，通过同版本号指针换址冲突、待同步保留、合并 `seq 3`、强制覆盖 `seq 5` 与独立 `verified-v2` 回读；最终指针在已最终确认区块 `16240992` 回读。桌面同源的 UI 点击采用现有 Host 夹具覆盖，未以 Node 集成代替真机签名测试。
+- `VAT-18` 尚未执行新版发布：全局 `pad` 识别到新配对，但该会话的两个地址对主域和应用子域的 DotNS `isAuthorised` 都为 `false`。详见 [PROGRESS.md](../PROGRESS.md#10-2026-11-26-双会话真链验收与发布授权复查)。
+
+### 2026-11-26 — `v1.9.2` 候选门禁通过，`VAT-18` 发布预检超时
+
+- 仓库 `pad 0.24.0` 已成功配对到主域所有者；发布配置及诊断已递增为 `1.9.2`，本地 79/79 与 Host 4/4 通过。修正 PAD 默认 DotNS 合约不一致后，Asset Hub RPC 的运行时查询重复超时，仍未获得新版本发布回执。详见 [PROGRESS.md](../PROGRESS.md#11-2026-11-26-v192-候选构建与发布尝试)。
+
+### 2026-11-26 — `v1.9.2` 原地发布与回读通过
+
+- 经同链 HTTPS 获取指定区块的运行时元数据，恢复 PAD 发布。Bulletin Block `1815044`，CID `bafybeiatg5qth3otk4qq54xpm6o6zvznqkc2q5wjygxqkiphpc5ys4g7ki`。主域和应用子域的更新最终确认后独立回读相同 CID，`executable.appVersion=[1,9,2]`。
+- CAR HTTP 200；新 Chromium 实际加载 `index-AbCnItqY.js` 并渲染首页。原始发布即时 P2P 探针未就绪，Desktop 真机巡检未重跑。完整交易及区块见 [PROGRESS.md](../PROGRESS.md#12-2026-11-26-v192-devnet-原地发布完成)。
