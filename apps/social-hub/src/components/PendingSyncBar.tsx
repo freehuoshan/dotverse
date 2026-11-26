@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type { SpaceManifestV1 } from '@research/shared-types';
 import type {
+  ManifestConflictState,
   PendingChainSyncStateV1,
   SocialHubController,
 } from '../services/hub-controller.js';
@@ -10,6 +11,7 @@ interface PendingSyncBarProps {
   readonly controller: SocialHubController;
   readonly activeManifest: SpaceManifestV1 | null;
   readonly pendingSync: PendingChainSyncStateV1;
+  readonly onConflictDetected?: (conflict: ManifestConflictState) => void;
   readonly onSynced: (receipt: {
     readonly manifest: SpaceManifestV1;
     readonly manifestUri: string;
@@ -21,6 +23,7 @@ export const PendingSyncBar: React.FC<PendingSyncBarProps> = ({
   controller,
   activeManifest,
   pendingSync,
+  onConflictDetected,
   onSynced,
 }) => {
   const { t, formatError } = useI18n();
@@ -38,6 +41,14 @@ export const PendingSyncBar: React.FC<PendingSyncBarProps> = ({
     const res = await controller.syncPendingChangesToChain();
     setSyncing(false);
     if (!res.ok) {
+      if (
+        res.error.code === 'VERSION_CONFLICT' &&
+        res.error.cause &&
+        typeof res.error.cause === 'object' &&
+        'remoteManifest' in res.error.cause
+      ) {
+        onConflictDetected?.(res.error.cause as ManifestConflictState);
+      }
       setErrMsg(
         t('sync.errSync', { code: res.error.code, message: formatError(res.error) })
       );

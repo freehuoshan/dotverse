@@ -85,6 +85,7 @@ export const zhCNErrors = {
   'err.urlPrivateBlocked': '安全策略禁止访问内网或非法主机名',
   'err.urlHttpsOnly': '外部存储地址必须使用 https:// 协议',
   'err.remotePermDenied': '您已拒绝访问外部域名 {host}，无法加载该空间内容',
+  'err.versionConflict': '检测到另一台设备已更新目录（远端 #{remoteSeq} > 本机 #{localSeq}），请先合并后再同步',
   'err.remotePermTimeout': '请求外部域名 {host} 授权超时，请点击重试',
   'err.uploadPaused': '上传已暂停，重新选择同一文件即可从断点续传',
   'err.uploadCancelled': '已取消上传并清理云端未合并分片',

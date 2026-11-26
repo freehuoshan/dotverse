@@ -1,6 +1,10 @@
 import { appErr, ok, type AppError, type Result, type SpaceManifestV1 } from '@research/shared-types';
 import type { DotnsBindingService } from '@research/sdk-adapter';
-import type { LocalFirstSyncEngine, PendingChainSyncStateV1 } from '@research/storage-drivers';
+import {
+  detectRemoteManifestConflict,
+  type LocalFirstSyncEngine,
+  type PendingChainSyncStateV1,
+} from '@research/storage-drivers';
 
 export const EMPTY_PENDING_SYNC: PendingChainSyncStateV1 = {
   pendingManifestUri: null,
@@ -88,6 +92,28 @@ export async function syncPendingManifestToChain(
     return appErr('INVALID_SCHEMA', '请先在「我的空间」激活你的 .dot 个人空间');
   }
   const prev = await loadPendingChainSync(syncEngine);
+  if (prev.lastSyncedManifestUri) {
+    const conflictRes = await detectRemoteManifestConflict({
+      driver: syncEngine.getStorageDriver(),
+      remoteManifestUri: prev.lastSyncedManifestUri,
+      localManifest: manifest,
+      timeoutMs: 3000,
+    });
+    if (conflictRes.ok && conflictRes.value.conflict && conflictRes.value.remoteManifest) {
+      return appErr(
+        'VERSION_CONFLICT',
+        `检测到另一台设备已更新目录（远端 #${conflictRes.value.remoteSeq} > 本机 #${conflictRes.value.localSeq}），请先合并后再同步`,
+        {
+          localManifest: manifest,
+          remoteManifest: conflictRes.value.remoteManifest,
+          localSeq: conflictRes.value.localSeq,
+          remoteSeq: conflictRes.value.remoteSeq,
+        },
+        'err.versionConflict',
+        { localSeq: conflictRes.value.localSeq, remoteSeq: conflictRes.value.remoteSeq }
+      );
+    }
+  }
   let targetUri = prev.pendingManifestUri;
   let activeManifest = manifest;
 

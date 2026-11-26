@@ -38,11 +38,17 @@ import {
 } from './space-storage-ops.js';
 import { hubDiagnostics, installGlobalDiagnosticsHandle, registerDiagnosticsContextProvider } from './diagnostics.js';
 import { runUiMigrationPreflight } from './migration-ui-ops.js';
+import {
+  probeWorkspaceRemoteConflict,
+  resolveWorkspaceRemoteConflict,
+  type ConflictResolutionStrategy,
+  type ManifestConflictState,
+} from './conflict-ops.js';
 
 export type {
-  ChainSyncReceipt, CreateBookListParams, CreateMediaPostParams, DiscoveredSpaceCard,
-  DiscoveryQueryOptions, MarkdownNoteImportInput, PendingChainSyncStateV1,
-  PocketCardValidationReceipt, ReadableContentDocument, SyncedAccountContext,
+  ChainSyncReceipt, ConflictResolutionStrategy, CreateBookListParams, CreateMediaPostParams,
+  DiscoveredSpaceCard, DiscoveryQueryOptions, ManifestConflictState, MarkdownNoteImportInput,
+  PendingChainSyncStateV1, PocketCardValidationReceipt, ReadableContentDocument, SyncedAccountContext,
 };
 
 export class SocialHubController {
@@ -219,6 +225,12 @@ export class SocialHubController {
   getPendingChainSync(): Promise<PendingChainSyncStateV1> { return loadPendingChainSync(this.syncEngine); }
   syncPendingChangesToChain(): Promise<Result<ChainSyncReceipt, AppError>> {
     return hubDiagnostics.traceResult('chain.syncPending', () => syncPendingManifestToChain(this.syncEngine, this.bindingService));
+  }
+  checkRemoteManifestConflict(preferredRemoteUri?: string | null): Promise<ManifestConflictState | null> {
+    return probeWorkspaceRemoteConflict(this.adapter, this.syncEngine, preferredRemoteUri);
+  }
+  resolveRemoteManifestConflict(strategy: ConflictResolutionStrategy, remoteManifest: import('@research/shared-types').SpaceManifestV1): Promise<Result<PublishSnapshotResult, AppError>> {
+    return hubDiagnostics.traceResult('manifest.resolveConflict', () => resolveWorkspaceRemoteConflict(this.syncEngine, strategy, remoteManifest), { strategy });
   }
 
   async deleteItemAndSyncChain(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {
