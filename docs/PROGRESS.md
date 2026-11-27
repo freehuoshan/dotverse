@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** **`v2.1.1` 已原地发布至线上 `dotversehub30.dot` 并通过 Desktop 真机自动拉取 `qa:patrol` 巡检**（在 `v2.1.0` 跨设备 RFC-0007 真熵加密 BYOS 保险箱与同账户多空间切换基础上，修复 `SpaceRegistry` `listSpaces`/`listCircles` 超 50 条截断问题，自动翻页拉齐全部链上空间）。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** **`v2.1.2` 已原地发布至线上 `dotversehub30.dot` 并通过 Desktop 真机自动拉取 `qa:patrol` 巡检**（修复 Host 交易 65s 过短超时与 Smoldot `validate$` 卡顿补播、失败不丢 `pendingBlobs`、BYOS 表单防静默清零与占位 URL 拦截、保存后即时刷新保险箱待同步状态，并在右上角账户弹窗同步加入空间切换器）。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v2.1.1`, `appVersion: [2, 1, 1]`):** `bafybeiat5q2dqa5spe7e4ttfkvq2i2jmoew6x3xqctazlscb36auyck37m`（Bulletin Block `1825579`，P2P `360ms`；主域 DotNS @ Asset Hub Block `16281121`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,1]`；Polkadot Desktop 真机自动拉取 `/assets/index-34vrM-MX.js` `qa:patrol` 0 错全绿；详见下文第 17 节发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v2.1.2`, `appVersion: [2, 1, 2]`):** `bafybeiguo5v6c42gt6tjzuo3eflacjdxrklzru7yeo7yejnkxvgtxq6s2i`（Bulletin Block `1826164`，P2P `176ms`；主域 DotNS @ Asset Hub Block `16283125`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,2]`；Polkadot Desktop 真机自动拉取 `/assets/index-DADGcK_H.js` `qa:patrol` 0 异常/0 报错全绿；详见下文第 18 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -196,3 +196,15 @@
   - **Bulletin Chain：** Root CID `bafybeiat5q2dqa5spe7e4ttfkvq2i2jmoew6x3xqctazlscb36auyck37m`，Phase A Block `1825576`（tx `0xb2f9419c...`），Phase B 最终根 Block `1825579`（tx `0xd5df9d5374af2618ee96b64830d53fc1eeef5076009dcff822af55a5e8e6e8bb`），12 片全 GRANDPA 最终确认，**P2P retrieval `✓ (360ms)`**。
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16281121`（tx `0xfea17b761138ecdf7d86b2954694b3362bdd6e369d08602088aa79d85b558243`）；`app.dotversehub30.dot` 原子更新 tx `0x74b8f276b4d80c0b28b22b08e47d1875d8bf9e4eb7f7f215bc6f0da4979bf10f`；`dotns` 独立回读双域 CID 一致且 `executable.appVersion=[2,1,1]`，Web 网关 `HTTP/2 200`。
   - **Desktop 真机自动拉取巡检（`v2.1.1`）：** 重载 `polkadot://app.dotversehub30.dot/` 后自动拉取 **`/assets/index-34vrM-MX.js`**，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 报错、`0` 网络错误（报告：`reports/desktop-qa-patrol-1795760678435.json`），且真机实测「我的空间」多空间下拉框完整展示 `jon2343.dotversehub30.dot` 与 `jon123.dotversehub30.dot`。
+
+## 18. 2026-11-27 `v2.1.2` 发布完成（Host 交易超时/补播 + BYOS 表单防清零校验 + 右上角空间切换器）
+
+- **问题修复（`5657b92`、`3f80ce2`）：**
+  - **Host 交易通道加固（`host-revive-client.ts`、`truapi-v1-compat.ts`、`host-chain-adapter.ts`）：** `submitAndWatch` 超时由 `65s` 放宽至 `150s`，记录签名回传阶段 `[stage=..., mode=..., signed=...]`，手机签名回传后若 Smoldot `validate$` 卡顿超过 `10s` 自动触发 `PolkadotClient._request('transaction_v1_broadcast')` 补播并立即启动 `nonceWatcher`；`pendingBlobs` 改为仅在交易确认成功后清理。
+  - **BYOS 表单防清零与占位校验（`StorageSovereigntyCard.tsx`、`migration-ui-ops.ts`、`space-storage-ops.ts`、`hub-controller.ts`）：** 点击已选中驱动不再重置已保存 R2 字段，拦截 `pub-demo.r2.dev` / 示例 Worker / 残缺 S3 凭据的保存与探针请求；保存与一键 R2 配置 `await` 完成加密保险箱写入并即时回调 `onSpaceUpdated` 弹出 `Sync to Chain`。
+  - **右上角账户菜单空间切换器（`TopNavBar.tsx`、`App.tsx`）：** 多空间账户点击右上角 `● <dotName> ▾` 弹窗亦可直接切换空间。
+- **验证门禁：** `npm run verify:local` **94/94** + `0.29.0` Rust-WASM Host E2E **4/4（6.1s）** 全绿，单文件均 `<= 299` 行。
+- **`v2.1.2` Devnet 原地发布回执（`dotversehub30.dot`，2026-11-27）：**
+  - **Bulletin Chain：** Root CID `bafybeiguo5v6c42gt6tjzuo3eflacjdxrklzru7yeo7yejnkxvgtxq6s2i`，Phase A Block `1826160`（tx `0x4c0255c7...`），Phase B 最终根 Block `1826164`（tx `0x8ec2f068aec1b25e1b627c0d1045c14827afb7218a3609addf4289f106cec703`），12 片全 GRANDPA 最终确认，**P2P retrieval `✓ (176ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16283125`（tx `0x32823814eda247e54dc2d3e1ca31393d7bc60c765e2cb4276ff3c55f44c598db`）；`app.dotversehub30.dot` 原子更新 tx `0x3ce8ac134c2fe630ed2b4b6b625d75803b20be5a31df979e0172df0729e34802`；`dotns` 独立回读双域 CID 一致且 `executable.appVersion=[2,1,2]`，Web 网关 `HTTP/2 200`。
+  - **Desktop 真机自动拉取巡检（`v2.1.2`）：** 重载 `polkadot://app.dotversehub30.dot/` 后自动拉取 **`/assets/index-DADGcK_H.js`**，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 报错（报告：`reports/desktop-qa-patrol-1795764709663.json`）。
