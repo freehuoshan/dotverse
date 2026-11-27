@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** V2 Phase 2A–2C 已持续迭代至线上 **`v1.9.3`**（`T-06` 真链双会话冲突、`V-02` Android 原生权限同意/拒绝/冷重启持久化、ADR-006 静态/动态校验边界对齐与 `HostTimeoutError` 绕过修复均已发布并通过 Desktop 真机巡检）。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** V2 Phase 2A–2D 已全部完成并原地发布至线上 **`v2.0.0`**（含可选自托管 `ps-node` 驱动与折叠 UI、`T-06` 真链双会话冲突、`V-02` Android 原生权限同意/拒绝/冷重启持久化、ADR-006 静态/动态校验边界对齐，并已通过 Desktop 真机自动拉取 `qa:patrol` 巡检）。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v1.9.3`, `appVersion: [1, 9, 3]`):** `bafybeifqtqck6qvhv7vo5hiotfigc5vbt3eptyazl6syrekakhlt6er6xy`（Bulletin Block `1816256`，P2P `303ms`；主域 DotNS @ Asset Hub Block `16253287`；主域与应用子域独立回读一致，`executable.appVersion=[1,9,3]`；Polkadot Desktop 真机加载 `/assets/index-DrzNw3BS.js` `qa:patrol` 0 错全绿；详见下文第 14 节发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v2.0.0`, `appVersion: [2, 0, 0]`):** `bafybeidbaqaka62bmsaq46iecv46mgunemm7enaui3eglnbfe45azzypue`（Bulletin Block `1823201`，P2P `2050ms`；主域 DotNS @ Asset Hub Block `16273978`；主域与应用子域独立回读一致，`executable.appVersion=[2,0,0]`；Polkadot Desktop 真机自动拉取 `/assets/index-7QxC3io4.js` `qa:patrol` 0 错全绿；详见下文第 15 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -168,4 +168,8 @@
 - **`T-10` 折叠 UI 与双语词典：**
   - `apps/social-hub/src/{services/ps-node-ops.ts,services/content-reader.ts,services/migration-ui-ops.ts,components/PsNodeSetupFields.tsx,components/StorageSetupWizard.tsx,components/StorageSovereigntyCard.tsx,components/MigrationPreflightModal.tsx,i18n/locales/{zh-CN,en}/{errors.ts,storage.ts}}`：将 `ps-node` 完整折叠在「数据与存储主权 → 高级自托管节点」抽屉内，不干扰普通用户 R2/Pinata 95% 默认路径。
 - **验收门禁结果：** `npm run verify:local` **88/88** 全绿（含新增 `v2-phase2d-ps-node.test.ts` 与 `v2-phase2d-ps-node-ui.test.tsx`，覆盖 `VAT-16`/`VAT-17`）、全仓 `<= 300` 行、0 直接 `@parity/product-sdk*` 导入、`@parity/truapi-host@0.29.0` Rust-WASM Host E2E **4/4（6.6s）** 全绿、编译后 `PsNodeStorageDriver` 直连真实 `psnode 0.1.0` 二进制 **4/4** 全绿。
-- **下一步：** 线上 `dotversehub30.dot` 仍运行 `v1.9.3`；待用户确认后即可递增 `appVersion: [2, 0, 0]` 原地发布 `v2.0.0` 并执行 Desktop 真机 `qa:patrol` 验收（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 联调可在用户具备对应域名/服务器时随时补充）。
+- **`v2.0.0` Devnet 原地发布回执（`dotversehub30.dot`，2026-11-27）：**
+  - **Bulletin Chain：** Root CID `bafybeidbaqaka62bmsaq46iecv46mgunemm7enaui3eglnbfe45azzypue`，Block `1823201`（tx `0xb4afa610469e29a571e23fbd4e8aca85ed6ca612c91c1e54e632d5ad19889d1b`），12 个分片全部 GRANDPA 最终确认，**P2P retrieval `✓ (2050ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` `contenthash` Block `16273978`（tx `0xd002f614b6371244363712fb0184d220c602898102502bb52a7987d4e319b9ab`）；应用子域 `app.dotversehub30.dot` 原子更新 `contenthash + executable`（tx `0x8296d8fd3f67b3e8274f997366dda5b26898b6b434a2ea8d40fbfdefa07935ae`）。经 `dotns content view` 与 `dotns text view app.dotversehub30.dot executable` 独立回读，主域与子域均为新 CID 且 `{"$v":1,"kind":"app","appVersion":[2,0,0]}`；Web 网关 `https://dotversehub30.dev-dot.li/` 返回 `HTTP/2 200`。
+  - **发布后 Desktop 真机自动拉取巡检（`v2.0.0`）：** 重载 `polkadot://app.dotversehub30.dot/` 后，Polkadot Desktop `0.1.4` 自动拉取最新 **`/assets/index-7QxC3io4.js`**，`npm run qa:patrol` 4 页签 `0px` 溢出、5 项深度交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795746334644.json`）。
+  - **后续按需项：** 自定义域 R2 真桶（`V-06`/`V-07`）与公网 HTTPS `ps-node` VPS 联调可在具备对应域名/服务器时按需补充。
