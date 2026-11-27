@@ -6,6 +6,8 @@ export type {
   EncryptionKeyMaterial,
   LocalKvStoreAdapter,
   PolkadotProductAdapter,
+  PsNodeControllerIdentity,
+  PsNodeSignatureReceipt,
   RegisterSubnameParams,
   StandaloneDotSetupParams,
   StatementStoreAdapter,

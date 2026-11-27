@@ -23,7 +23,7 @@ export interface FlightSnapshotV1 {
   readonly context?: Readonly<Record<string, unknown>>;
 }
 
-const SENSITIVE_KEY_RE = /token|secret|password|authorization|jwt|privatekey|mnemonic|seed|apikey|accesskey/i;
+const SENSITIVE_KEY_RE = /token|secret|password|authorization|jwt|privatekey|mnemonic|seed|apikey|accesskey|pairingcode|bearer/i;
 const SENSITIVE_VALUE_RE = /\b(?:cfut_|cfat_|cfk_|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|Bearer\s+\S+)/g;
 
 function redactString(input: string): string {

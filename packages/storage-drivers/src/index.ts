@@ -137,3 +137,42 @@ export {
   type PlannedRemoteCleanup,
   type RemoteCleanupSummary,
 } from './remote-cleanup.js';
+
+export {
+  buildPsNodeGenesisRecord,
+  buildPsNodePublicFileUrl,
+  buildPsNodeSigningMessage,
+  checkPsNodeLoginPayload,
+  evaluatePsNodeDelegation,
+  parsePsNodePublicFileUrl,
+  type PsNodeAuthLoginPayload,
+  type PsNodeControllerEntry,
+  type PsNodeDelegationCheck,
+  type PsNodeDelegationEntry,
+  type PsNodeSignature,
+  type PsNodeSpaceRecord,
+} from './ps-node-protocol.js';
+
+export {
+  PsNodeClient,
+  type PsNodeClaimReceipt,
+  type PsNodeClientOptions,
+  type PsNodeInfo,
+  type PsNodePublication,
+  type PsNodePublicationFile,
+  type PsNodeSessionInfo,
+  type PsNodeStoredFile,
+  type PsNodeUploadState,
+} from './ps-node-client.js';
+
+export {
+  PsNodeStorageDriver,
+  clearAllPsNodeMemorySessions,
+  clearPsNodeMemorySession,
+  createPsNodeDriver,
+  getPsNodeMemorySession,
+  setPsNodeMemorySession,
+  type PsNodeDriverConfig,
+  type PsNodeMemorySession,
+  type PsNodeSignerBridge,
+} from './ps-node-driver.js';

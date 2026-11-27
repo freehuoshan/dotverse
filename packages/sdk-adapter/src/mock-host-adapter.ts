@@ -27,6 +27,7 @@ import {
 import { deriveAccountX25519Keypair, deriveRfc0024ProductAlias } from './host-individuality.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
+import { resolvePsNodeControllerIdentity, signPsNodeProtocolMessage } from './ps-node-signer.js';
 import { buildMockChainAdapter } from './mock-chain-adapter.js';
 import { populateMockEcosystemSeed } from './mock-seed.js';
 import type {
@@ -175,6 +176,20 @@ export class MockHostAdapter implements PolkadotProductAdapter {
   ): Promise<Result<SpaceManifestV1, AppError>> {
     const address = this.currentAccount?.address ?? DEFAULT_DEV_ADDRESS;
     return signManifestV2WithHostOrSeed(unsigned, { address, isInsideHost: false, isDevFallback: true });
+  }
+
+  getPsNodeControllerIdentity() {
+    if (!this.currentAccount) return appErr('HOST_UNAVAILABLE', 'Connect account first');
+    return ok(resolvePsNodeControllerIdentity({
+      address: this.currentAccount.address, isInsideHost: false, isDevFallback: true,
+    }));
+  }
+
+  signPsNodeMessage(message: string) {
+    if (!this.currentAccount) return Promise.resolve(appErr('HOST_UNAVAILABLE', 'Cannot sign without an active account'));
+    return signPsNodeProtocolMessage({
+      address: this.currentAccount.address, message, isInsideHost: false, isDevFallback: true,
+    });
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {

@@ -65,6 +65,9 @@ export function canOverwriteUriInPlace(
   if (driverType === 'r2') {
     return cleanUri.startsWith(norm);
   }
+  if (driverType === 'ps-node') {
+    return cleanUri.startsWith(norm) && /\/v1\/spaces\/[^/]+\/publications\/[^/]+\/files\/[^/]+$/.test(cleanUri);
+  }
   return false;
 }
 

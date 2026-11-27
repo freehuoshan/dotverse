@@ -31,6 +31,7 @@ const VALID_DRIVERS: ReadonlySet<StorageDriverType> = new Set([
   'ipfs',
   'r2',
   'gdrive',
+  'ps-node',
 ]);
 
 export function getUtf8ByteLength(payload: unknown): number {

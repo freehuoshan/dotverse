@@ -79,6 +79,11 @@ export class AccountScopedLocalRepo {
   }
 
   saveByosSettings(settings: UserByosStorageSettingsV1): Promise<Result<void, AppError>> {
+    // Defense-in-depth (VAT-16): ps-node Bearer tokens MUST NEVER be persisted in LocalKvStore.
+    if (settings.driverType === 'ps-node') {
+      const { authorizationToken: _t, r2AccessKeyId: _ak, r2SecretAccessKey: _sk, ...safeSettings } = settings;
+      return this.adapter.localKv.setJSON(this.key('byos-settings'), safeSettings);
+    }
     return this.adapter.localKv.setJSON(this.key('byos-settings'), settings);
   }
 

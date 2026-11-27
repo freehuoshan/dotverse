@@ -1,5 +1,5 @@
 /** Canonical versioned data schemas (Single Source of Truth aligned with docs/DATA_SCHEMAS.md). */
-export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive';
+export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive' | 'ps-node';
 export type SpaceTheme = 'serif-light' | 'minimal-dark' | 'forest';
 export type ContentType = 'post' | 'article' | 'video' | 'book_note' | 'book_list' | 'media_post';
 export type ContentFeedCategory = 'post' | 'article' | 'video';
@@ -43,6 +43,8 @@ export interface UserByosStorageSettingsV1 {
   readonly r2AuthMode?: R2AuthMode;
   readonly r2AccessKeyId?: string;
   readonly r2SecretAccessKey?: string;
+  /** Non-secret ps-node SpaceId (`ps1...`) for self-hosted nodes; Bearer token & pairing code MUST NEVER be persisted. */
+  readonly psNodeSpaceId?: string;
   readonly updatedAt: number;
 }
 

@@ -280,5 +280,15 @@ export function getStorageDriverCapabilities(
         supportsInPlaceOverwrite: false,
         requiresDynamicHostPermission,
       };
+    case 'ps-node':
+      return {
+        supportsMediaUpload: true,
+        maxSingleBlobBytes: 8 * 1024 * 1024 * 1024, // 8 GiB default; overridden by GET /v1/node limits
+        supportsResumableMultipart: true,
+        supportsRemoteDelete: true,
+        supportsInPlaceOverwrite: true,
+        requiresDynamicHostPermission: true,
+        supportsPaidSubscriptions: false,
+      };
   }
 }

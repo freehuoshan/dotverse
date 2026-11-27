@@ -29,6 +29,8 @@ export interface MigrationPlanV1 {
   readonly unreachableItemIds: readonly string[];
   readonly oversizedMediaUris: readonly string[];
   readonly blockers: readonly MigrationBlockerV1[];
+  /** Non-blocking downgrade/capability notices (e.g., ps-node -> R2 auth downgrade, VAT-17). */
+  readonly notices?: readonly string[];
   readonly canProceedDirectly: boolean;
 }
 
@@ -164,6 +166,13 @@ export async function planSpaceStorageMigration(
     }
   }
 
+  const notices: string[] = [];
+  if (oldDriver.driverType === 'ps-node' && newDriver.driverType !== 'ps-node') {
+    notices.push(
+      `从自托管节点 (ps-node) 迁移至静态存储 (${newDriver.driverType.toUpperCase()}) 时，节点动态鉴权与订阅门控将降级为公开链接 + 端到端加密（所有公开文章与媒体 100% 完整保留）。`
+    );
+  }
+
   return ok({
     totalItems: currentManifest.items.length,
     alreadyOnTargetCount,
@@ -174,6 +183,7 @@ export async function planSpaceStorageMigration(
     unreachableItemIds,
     oversizedMediaUris,
     blockers,
+    ...(notices.length > 0 ? { notices } : {}),
     canProceedDirectly: blockers.length === 0,
   });
 }

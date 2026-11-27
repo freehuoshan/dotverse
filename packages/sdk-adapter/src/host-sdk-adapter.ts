@@ -14,6 +14,7 @@ import {
 import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost } from './host-kv-wrapper.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
+import { resolvePsNodeControllerIdentity, signPsNodeProtocolMessage } from './ps-node-signer.js';
 import { HostReviveClient } from './host-revive-client.js';
 import { HostStatementAdapter } from './host-statement-adapter.js';
 import { MockHostAdapter } from './mock-host-adapter.js';
@@ -175,77 +176,60 @@ export class HostSdkAdapter implements PolkadotProductAdapter {
     return this.activeSession;
   }
 
-  async setPersonhoodVerified(
-    verified: boolean
-  ): Promise<Result<AccountSession, AppError>> {
-    if (!this.activeSession) {
-      return appErr('HOST_UNAVAILABLE', 'No active session');
-    }
-    this.activeSession = {
-      ...this.activeSession,
-      popVerified: verified,
-      popStanding: verified ? 'Member' : 'NotEnrolled',
-    };
+  async setPersonhoodVerified(verified: boolean): Promise<Result<AccountSession, AppError>> {
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'No active session');
+    this.activeSession = { ...this.activeSession, popVerified: verified, popStanding: verified ? 'Member' : 'NotEnrolled' };
     return ok(this.activeSession);
   }
 
   async refreshPersonhoodState(): Promise<Result<AccountSession, AppError>> {
-    if (!this.activeSession) {
-      return appErr('HOST_UNAVAILABLE', 'No active session');
-    }
-    const popInfo = await resolvePeopleChainStanding(
-      this.activeSession.address,
-      this.reviveClient
-    );
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'No active session');
+    const popInfo = await resolvePeopleChainStanding(this.activeSession.address, this.reviveClient);
     this.activeSession = {
-      ...this.activeSession,
-      popVerified: popInfo.popVerified,
-      popStanding: popInfo.popStanding,
+      ...this.activeSession, popVerified: popInfo.popVerified, popStanding: popInfo.popStanding,
       ...(popInfo.primaryUsername ? { primaryUsername: popInfo.primaryUsername } : {}),
     };
     return ok(this.activeSession);
   }
 
   async getEncryptionKeyMaterial(): Promise<Result<EncryptionKeyMaterial, AppError>> {
-    if (!this.activeSession) {
-      return appErr('HOST_UNAVAILABLE', 'Connect account before deriving encryption keys');
-    }
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'Connect account before deriving encryption keys');
     if (!this.activeKeyMaterial) {
-      this.activeKeyMaterial = await deriveAccountX25519Keypair(
-        this.activeSession.address,
-        !this.activeSession.isDevFallback
-      );
+      this.activeKeyMaterial = await deriveAccountX25519Keypair(this.activeSession.address, !this.activeSession.isDevFallback);
     }
     return ok(this.activeKeyMaterial);
   }
 
-  deriveContextAlias(address: string, context: string): string {
-    return deriveRfc0024ProductAlias(address, context);
-  }
-
-  async navigateTo(url: string): Promise<Result<void, AppError>> {
-    return navigateViaHost(url, this.isInsideHostContainer());
-  }
-
+  deriveContextAlias(address: string, context: string): string { return deriveRfc0024ProductAlias(address, context); }
+  async navigateTo(url: string): Promise<Result<void, AppError>> { return navigateViaHost(url, this.isInsideHostContainer()); }
   async ensureRemoteOrigin(url: string): Promise<Result<void, AppError>> {
-    const res = await ensureRemoteOriginPermission(url, {
-      isInsideHost: this.isInsideHostContainer(),
-    });
+    const res = await ensureRemoteOriginPermission(url, { isInsideHost: this.isInsideHostContainer() });
     return res.ok ? ok(undefined) : res;
   }
 
-  async signManifestV2(
-    unsigned: Omit<SpaceManifestV1, 'signature'>
-  ): Promise<Result<SpaceManifestV1, AppError>> {
-    if (!this.activeSession) {
-      return appErr('HOST_UNAVAILABLE', 'Connect account before signing');
-    }
+  async signManifestV2(unsigned: Omit<SpaceManifestV1, 'signature'>): Promise<Result<SpaceManifestV1, AppError>> {
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'Connect account before signing');
     return signManifestV2WithHostOrSeed(unsigned, {
-      address: this.activeSession.address,
-      isInsideHost: this.isInsideHostContainer(),
-      ...(this.activeSession.isDevFallback !== undefined
-        ? { isDevFallback: this.activeSession.isDevFallback }
-        : {}),
+      address: this.activeSession.address, isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
+    });
+  }
+
+  getPsNodeControllerIdentity() {
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'Connect account first');
+    return ok(resolvePsNodeControllerIdentity({
+      address: this.activeSession.address, isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
+      hostSignerAccount: this.hostSignerAccount,
+    }));
+  }
+
+  signPsNodeMessage(message: string) {
+    if (!this.activeSession) return Promise.resolve(appErr('HOST_UNAVAILABLE', 'Connect account before signing'));
+    return signPsNodeProtocolMessage({
+      address: this.activeSession.address, message, isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
+      signerManager: this.signerManager, hostSignerAccount: this.hostSignerAccount,
     });
   }
 

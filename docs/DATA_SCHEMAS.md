@@ -35,8 +35,8 @@ export interface AppError {
   readonly cause?: unknown;
 }
 
-/** 支持 14 条静态快车道网关前缀及符合 ADR-006 安全护栏的自定义 HTTPS 域名 */
-export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive';
+/** 支持 14 条静态快车道网关前缀、符合 ADR-006 安全护栏的自定义 HTTPS 域名及可选自托管 ps-node 节点 (ADR-010) */
+export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive' | 'ps-node';
 
 export type SpaceTheme = 'serif-light' | 'minimal-dark' | 'forest';
 

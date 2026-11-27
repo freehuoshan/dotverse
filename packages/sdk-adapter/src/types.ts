@@ -8,6 +8,13 @@ import type {
   SpaceRecordV1,
 } from '@research/shared-types';
 
+import type {
+  PsNodeControllerIdentity,
+  PsNodeSignatureReceipt,
+} from './ps-node-signer.js';
+
+export type { PsNodeControllerIdentity, PsNodeSignatureReceipt };
+
 export type AdapterMode = 'host' | 'mock';
 
 export interface EncryptionKeyMaterial {
@@ -140,6 +147,8 @@ export interface PolkadotProductAdapter {
   getEncryptionKeyMaterial(): Promise<Result<EncryptionKeyMaterial, AppError>>;
   deriveContextAlias(address: string, context: string): string;
   signMessage(message: string): Promise<Result<string, AppError>>;
+  getPsNodeControllerIdentity?(): Result<PsNodeControllerIdentity, AppError>;
+  signPsNodeMessage?(message: string): Promise<Result<PsNodeSignatureReceipt, AppError>>;
   signManifestV2?(
     unsigned: Omit<SpaceManifestV1, 'signature'>
   ): Promise<Result<SpaceManifestV1, AppError>>;
