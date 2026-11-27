@@ -257,14 +257,17 @@ export class HostChainAdapter implements DotnsChainAdapter {
   }
 
   async listSpaceRecords(): Promise<Result<readonly SpaceRecordV1[], AppError>> {
-    const res = await this.revive.queryContract<readonly RawSpaceTuple[]>(
-      DOTNS_ADDRESSES.spaceRegistry,
-      SPACE_REGISTRY_ABI as unknown as Abi,
-      'listSpaces',
-      [0n, 50n]
-    );
-    if (!res.ok) return res;
-    return ok(res.value.filter((r) => r.owner !== ZERO_H160).map(mapRawSpace));
+    const PAGE = 50n;
+    const all: SpaceRecordV1[] = [];
+    for (let page = 0n; page < 20n; page += 1n) {
+      const res = await this.revive.queryContract<readonly RawSpaceTuple[]>(
+        DOTNS_ADDRESSES.spaceRegistry, SPACE_REGISTRY_ABI as unknown as Abi, 'listSpaces', [page * PAGE, PAGE]
+      );
+      if (!res.ok) return page === 0n ? res : ok(all);
+      for (const r of res.value) { if (r.owner !== ZERO_H160) all.push(mapRawSpace(r)); }
+      if (BigInt(res.value.length) < PAGE) break;
+    }
+    return ok(all);
   }
 
   async createCircle(params: CreateCircleParams): Promise<Result<CircleRecordV1, AppError>> {

@@ -68,14 +68,17 @@ export function mapRawCircle(raw: RawCircleTuple): CircleRecordV1 {
 export async function queryCirclesList(
   revive: HostReviveClient
 ): Promise<Result<readonly CircleRecordV1[], AppError>> {
-  const res = await revive.queryContract<readonly RawCircleTuple[]>(
-    DOTNS_ADDRESSES.spaceRegistry,
-    SPACE_REGISTRY_ABI as unknown as Abi,
-    'listCircles',
-    [0n, 50n]
-  );
-  if (!res.ok) return res;
-  return ok(res.value.filter((c) => c.creator !== ZERO_H160).map(mapRawCircle));
+  const PAGE = 50n;
+  const all: CircleRecordV1[] = [];
+  for (let page = 0n; page < 20n; page += 1n) {
+    const res = await revive.queryContract<readonly RawCircleTuple[]>(
+      DOTNS_ADDRESSES.spaceRegistry, SPACE_REGISTRY_ABI as unknown as Abi, 'listCircles', [page * PAGE, PAGE]
+    );
+    if (!res.ok) return page === 0n ? res : ok(all);
+    for (const c of res.value) { if (c.creator !== ZERO_H160) all.push(mapRawCircle(c)); }
+    if (BigInt(res.value.length) < PAGE) break;
+  }
+  return ok(all);
 }
 
 export async function createCircleOnChain(

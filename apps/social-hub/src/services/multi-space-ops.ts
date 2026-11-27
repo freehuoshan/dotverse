@@ -45,7 +45,11 @@ export async function listOwnedSpacesOnChain(
 ): Promise<readonly SpaceRecordV1[]> {
   const account = adapter.getCurrentAccount();
   if (!account) return [];
-  const listRes = await adapter.chain.listSpaceRecords();
+  let listRes = await adapter.chain.listSpaceRecords();
+  if (!listRes.ok) {
+    await new Promise((r) => setTimeout(r, 400));
+    listRes = await adapter.chain.listSpaceRecords();
+  }
   if (!listRes.ok) return [];
   const byName = new Map<string, SpaceRecordV1>();
   const sorted = listRes.value

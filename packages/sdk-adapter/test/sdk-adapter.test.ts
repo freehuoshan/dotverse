@@ -285,5 +285,59 @@ describe('@research/sdk-adapter', () => {
       expect(isSameAccountAddress(mappedFromRevive, nativeSs58)).toBe(true);
       expect(isSameAccountAddress(DEVNET_TEST_ACCOUNTS[0].address, nativeSs58)).toBe(false);
     });
+
+    it('paginates SpaceRegistry listSpaces & listCircles beyond the 50-record boundary', async () => {
+      const { HostChainAdapter } = await import('../src/host-chain-adapter.js');
+      const { ok } = await import('@research/shared-types');
+      const ownerH160 = '0x5F5D5354de3C71042d7a6AE44bFbd19Caef6610A' as `0x${string}`;
+      const makeRawSpace = (i: number) => ({
+        owner: ownerH160,
+        dotNode: `0x${i.toString(16).padStart(64, '0')}` as `0x${string}`,
+        dotName: i === 52 ? 'jon2343.dotversehub30.dot' : `space${i}.dotversehub30.dot`,
+        manifestUri: `https://pub-demo.r2.dev/space${i}.json`,
+        interestsBloom: `0x${'00'.repeat(32)}` as `0x${string}`,
+        popVerified: true,
+        updatedAt: BigInt(1795000000 + i),
+      });
+      const makeRawCircle = (i: number) => ({
+        circleId: `0x${i.toString(16).padStart(64, '0')}` as `0x${string}`,
+        creator: ownerH160,
+        name: `Circle ${i}`,
+        topicTag: 'books',
+        requirePoP: false,
+        maxMembers: 20,
+        memberCount: 1,
+        createdAt: BigInt(1795000000 + i),
+      });
+      const allSpaces = Array.from({ length: 65 }, (_, i) => makeRawSpace(i));
+      const allCircles = Array.from({ length: 55 }, (_, i) => makeRawCircle(i));
+      const seenSpaceOffsets: bigint[] = [];
+      const fakeRevive = {
+        queryContract: async (_addr: string, _abi: unknown, fn: string, args: readonly unknown[]) => {
+          const offset = Number(args[0] as bigint);
+          const limit = Number(args[1] as bigint);
+          if (fn === 'listSpaces') {
+            seenSpaceOffsets.push(args[0] as bigint);
+            return ok(allSpaces.slice(offset, offset + limit));
+          }
+          if (fn === 'listCircles') return ok(allCircles.slice(offset, offset + limit));
+          return ok([]);
+        },
+      };
+      const chain = new HostChainAdapter(fakeRevive as never, {
+        getSession: () => null,
+        getTxSigner: async () => null,
+      });
+      const spacesRes = await chain.listSpaceRecords();
+      expect(spacesRes.ok).toBe(true);
+      if (spacesRes.ok) {
+        expect(spacesRes.value).toHaveLength(65);
+        expect(spacesRes.value.some((s) => s.dotName === 'jon2343.dotversehub30.dot')).toBe(true);
+      }
+      expect(seenSpaceOffsets).toEqual([0n, 50n]);
+      const circlesRes = await chain.listCircles();
+      expect(circlesRes.ok).toBe(true);
+      if (circlesRes.ok) expect(circlesRes.value).toHaveLength(55);
+    });
   });
 });
