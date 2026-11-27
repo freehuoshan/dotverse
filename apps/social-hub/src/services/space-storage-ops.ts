@@ -35,6 +35,7 @@ import {
   recordPendingManifestChange,
 } from './pending-chain-sync.js';
 import { listOwnedSpacesOnChain, tryAutoRestoreByosVault } from './multi-space-ops.js';
+import { validateByosCompleteness } from './migration-ui-ops.js';
 
 export interface SyncedAccountContext {
   readonly manifest: SpaceManifestV1 | null;
@@ -50,6 +51,8 @@ export interface SyncedAccountContext {
 export function validateByosSettingsUrls(
   settings: UserByosStorageSettingsV1
 ): Result<true, AppError> {
+  const completeCheck = validateByosCompleteness(settings);
+  if (!completeCheck.ok) return completeCheck;
   const prefixCheck = validateDynamicExternalUrl(settings.publicGatewayPrefix);
   if (!prefixCheck.ok) return prefixCheck;
   if (settings.uploadEndpoint) {

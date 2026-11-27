@@ -95,7 +95,7 @@ export class SocialHubController {
       this.activeByos = settings;
       this.activeDriver = createDriverFromByosSettings(settings, settings.driverType, this.adapter);
       this.syncEngine.setStorageDriver(this.activeDriver);
-      void refreshActiveManifestVaultAfterByosSave(this.syncEngine).catch(() => null);
+      await refreshActiveManifestVaultAfterByosSave(this.syncEngine).catch(() => null);
       return ok(settings);
     }, { driverType: settings.driverType, mode: settings.mode, gatewayPrefix: settings.publicGatewayPrefix });
   }
@@ -123,6 +123,7 @@ export class SocialHubController {
       if (!res.ok) return res;
       this.activeByos = res.value.provisioned.settings;
       this.activeDriver = res.value.driver;
+      await refreshActiveManifestVaultAfterByosSave(this.syncEngine).catch(() => null);
       return ok({ provisioned: res.value.provisioned, latencyMs: res.value.latencyMs });
     }, { provisionerEndpoint: params.provisionerEndpoint, bucketName: params.bucketName });
   }

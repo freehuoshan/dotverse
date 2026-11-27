@@ -215,4 +215,28 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
     expect(heroHtml).toContain('jon123.dotversehub30.dot');
     expect(heroHtml).toContain('jon2343.dotversehub30.dot');
   });
+
+  it('rejects demo placeholder pub-demo.r2.dev and incomplete R2 S3 configs before overwriting or probing', async () => {
+    const { validateByosCompleteness } = await import('../src/services/migration-ui-ops.js');
+    const demoPlaceholder: UserByosStorageSettingsV1 = {
+      driverType: 'r2', mode: 'byos', r2AuthMode: 's3',
+      publicGatewayPrefix: 'https://pub-demo.r2.dev',
+      uploadEndpoint: 'https://acc123.r2.cloudflarestorage.com/bucket',
+      r2AccessKeyId: 'ak', r2SecretAccessKey: 'sk', updatedAt: Date.now(),
+    };
+    expect(validateByosCompleteness(demoPlaceholder).ok).toBe(false);
+
+    const missingS3Endpoint: UserByosStorageSettingsV1 = {
+      driverType: 'r2', mode: 'byos', r2AuthMode: 's3',
+      publicGatewayPrefix: 'https://pub-83c64692e285413496f22ba45846a744.r2.dev/',
+      r2AccessKeyId: 'ak', r2SecretAccessKey: 'sk', updatedAt: Date.now(),
+    };
+    expect(validateByosCompleteness(missingS3Endpoint).ok).toBe(false);
+
+    const completeR2: UserByosStorageSettingsV1 = {
+      ...missingS3Endpoint,
+      uploadEndpoint: 'https://acc123.r2.cloudflarestorage.com/dotverse-jon2343',
+    };
+    expect(validateByosCompleteness(completeR2).ok).toBe(true);
+  });
 });

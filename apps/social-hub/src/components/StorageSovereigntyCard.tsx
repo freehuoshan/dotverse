@@ -27,10 +27,8 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
     byosSettings?.driverType ?? activeManifest?.storageConfig.primaryDriver ?? 'r2'
   );
   const [r2AuthMode, setR2AuthMode] = useState<R2AuthMode>(() => detectInitialR2Mode(byosSettings));
-  const [gatewayPrefix, setGatewayPrefix] = useState(byosSettings?.publicGatewayPrefix ?? DRIVER_PRESETS.r2.gateway);
-  const [uploadEndpoint, setUploadEndpoint] = useState(
-    byosSettings?.uploadEndpoint ?? (detectInitialR2Mode(byosSettings) === 's3' ? '' : DRIVER_PRESETS.r2.upload)
-  );
+  const [gatewayPrefix, setGatewayPrefix] = useState(byosSettings?.publicGatewayPrefix ?? '');
+  const [uploadEndpoint, setUploadEndpoint] = useState(byosSettings?.uploadEndpoint ?? '');
   const [token, setToken] = useState(byosSettings?.authorizationToken ?? '');
   const [r2AccessKeyId, setR2AccessKeyId] = useState(byosSettings?.r2AccessKeyId ?? '');
   const [r2SecretAccessKey, setR2SecretAccessKey] = useState(byosSettings?.r2SecretAccessKey ?? '');
@@ -39,22 +37,15 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
   const [localStats, setLocalStats] = useState({ articles: 0, bookNotes: 0 });
   const [latestUri, setLatestUri] = useState<string | null>(chainManifestUri);
   const [backupPreview, setBackupPreview] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false); const [testing, setTesting] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null); const [errMsg, setErrMsg] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<{ plan: MigrationPlanV1; settings: UserByosStorageSettingsV1 } | null>(null);
 
   useEffect(() => { setLatestUri(chainManifestUri); }, [chainManifestUri]);
-
   useEffect(() => {
-    void (async () => {
-      const [aRes, bRes] = await Promise.all([
-        controller.syncEngine.listLocalArticles(),
-        controller.syncEngine.listLocalBookNotes(),
-      ]);
-      setLocalStats({ articles: aRes.ok ? aRes.value.length : 0, bookNotes: bRes.ok ? bRes.value.length : 0 });
-    })();
+    void Promise.all([controller.syncEngine.listLocalArticles(), controller.syncEngine.listLocalBookNotes()]).then(([aRes, bRes]) =>
+      setLocalStats({ articles: aRes.ok ? aRes.value.length : 0, bookNotes: bRes.ok ? bRes.value.length : 0 })
+    );
   }, [controller, activeManifest]);
 
   useEffect(() => {
@@ -67,12 +58,18 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
   }, [byosSettings]);
 
   const handleSelectDriver = (next: StorageDriverType, nextR2Mode?: R2AuthMode) => {
-    setDriverType(next);
     setErrMsg(null);
-    const effR2 = next === 'r2' ? (nextR2Mode ?? r2AuthMode) : r2AuthMode;
+    if (next === driverType && (next !== 'r2' || !nextR2Mode || nextR2Mode === r2AuthMode)) return;
+    setDriverType(next);
     if (next === 'r2' && nextR2Mode) setR2AuthMode(nextR2Mode);
-    setGatewayPrefix(DRIVER_PRESETS[next].gateway);
-    setUploadEndpoint(next === 'r2' && effR2 === 's3' ? '' : DRIVER_PRESETS[next].upload);
+    if (byosSettings && byosSettings.driverType === next) {
+      setR2AuthMode(nextR2Mode ?? detectInitialR2Mode(byosSettings));
+      setGatewayPrefix(byosSettings.publicGatewayPrefix);
+      setUploadEndpoint(byosSettings.uploadEndpoint ?? '');
+      return;
+    }
+    setGatewayPrefix(next === 'ipfs' ? DRIVER_PRESETS.ipfs.gateway : '');
+    setUploadEndpoint(next === 'ipfs' ? DRIVER_PRESETS.ipfs.upload : '');
   };
 
   const handleR2AuthModeChange = (next: R2AuthMode) => {
@@ -116,6 +113,8 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
     setR2AccessKeyId(provisioned.settings.r2AccessKeyId ?? '');
     setR2SecretAccessKey(provisioned.settings.r2SecretAccessKey ?? '');
     onByosChanged(provisioned.settings);
+    const mRes = await controller.syncEngine.getLocalManifest();
+    if (mRes.ok && mRes.value) onSpaceUpdated(mRes.value);
     setMsg(t('storage.r2AutoDone', { bucket: provisioned.bucketName, gateway: provisioned.settings.publicGatewayPrefix, ms: latencyMs }));
   };
 
@@ -125,6 +124,8 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
     setBusy(false);
     if (!res.ok) { setErrMsg(t('storage.errSave', { code: res.error.code, message: formatError(res.error) })); return; }
     onByosChanged(res.value);
+    const mRes = await controller.syncEngine.getLocalManifest();
+    if (mRes.ok && mRes.value) onSpaceUpdated(mRes.value);
     setMsg(res.value.mode === 'byos'
       ? t('storage.savedByos', { driver: res.value.driverType.toUpperCase(), gateway: res.value.publicGatewayPrefix })
       : t('storage.savedTrial'));
@@ -287,11 +288,8 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
       )}
       {preflight && (
         <MigrationPreflightModal
-          plan={preflight.plan}
-          targetLabel={preflight.settings.driverType.toUpperCase()}
-          busy={busy}
-          onConfirm={(opts) => void handleConfirmMigrate(opts)}
-          onClose={() => setPreflight(null)}
+          plan={preflight.plan} targetLabel={preflight.settings.driverType.toUpperCase()} busy={busy}
+          onConfirm={(opts) => void handleConfirmMigrate(opts)} onClose={() => setPreflight(null)}
         />
       )}
     </aside>

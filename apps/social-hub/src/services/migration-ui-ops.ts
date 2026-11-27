@@ -1,5 +1,6 @@
 import {
   appErr,
+  ok,
   type AppError,
   type R2AuthMode,
   type Result,
@@ -50,6 +51,26 @@ export async function runUiMigrationPreflight(params: {
       return eRes.ok && id in eRes.value ? eRes.value[id] : null;
     },
   });
+}
+
+const PLACEHOLDER_HOST_RE = /(?:^|\/\/)(?:pub-demo\.r2\.dev|your-r2-uploader\.workers\.dev)(?:\/|$)|script\.google\.com\/macros\/s\/demo\/exec/i;
+
+/** Prevents accidentally saving/testing demo placeholder URLs or half-cleared R2 credentials over a working config. */
+export function validateByosCompleteness(settings: UserByosStorageSettingsV1): Result<true, AppError> {
+  if (settings.mode !== 'byos') return ok(true);
+  const gw = settings.publicGatewayPrefix.trim();
+  const up = settings.uploadEndpoint?.trim() ?? '';
+  if (!gw || PLACEHOLDER_HOST_RE.test(gw) || (up && PLACEHOLDER_HOST_RE.test(up))) {
+    return appErr('INVALID_SCHEMA', '请填写真实的存储网关地址（不能保存演示占位地址 pub-demo.r2.dev 或示例 Worker）');
+  }
+  if (settings.driverType === 'r2') {
+    if (settings.r2AuthMode === 'worker') {
+      if (!up) return appErr('INVALID_SCHEMA', '请填写 Cloudflare R2 上传代理 Worker 地址');
+    } else if (!up || !settings.r2AccessKeyId?.trim() || !settings.r2SecretAccessKey?.trim()) {
+      return appErr('INVALID_SCHEMA', 'R2 直连配置不完整（缺少 S3 Endpoint、Access Key ID 或 Secret Access Key），请展开「手动填写 R2 S3」核对后再保存');
+    }
+  }
+  return ok(true);
 }
 
 export function detectInitialR2Mode(settings: UserByosStorageSettingsV1 | null): R2AuthMode {
