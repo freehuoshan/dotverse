@@ -22,6 +22,7 @@ import {
   createGoogleDriveDriver,
   createIpfsDriver,
   createKvUploadCheckpointStore,
+  createPsNodeDriver,
   createR2Driver,
   decryptFromCircle,
   type CircleRecipientInput,
@@ -81,6 +82,15 @@ export function createDriverFromByosSettings(
           }
         : {}),
     };
+    if (settings.driverType === 'ps-node') {
+      const acct = adapter.getCurrentAccount()?.address;
+      return createPsNodeDriver({
+        origin: settings.publicGatewayPrefix,
+        ...(settings.psNodeSpaceId ? { spaceId: settings.psNodeSpaceId } : {}),
+        ...(acct ? { accountAddress: acct } : {}),
+        ...(adapter.ensureRemoteOrigin ? { ensureRemoteOrigin: (u: string) => adapter.ensureRemoteOrigin!(u) } : {}),
+      });
+    }
     if (settings.driverType === 'ipfs') return createIpfsDriver(settings.publicGatewayPrefix, byosCreds);
     if (settings.driverType === 'r2') return createR2Driver(settings.publicGatewayPrefix, byosCreds);
     if (settings.driverType === 'gdrive') return createGoogleDriveDriver(settings.publicGatewayPrefix, byosCreds);

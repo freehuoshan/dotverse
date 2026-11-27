@@ -1,11 +1,14 @@
 import React from 'react';
 import type { R2AuthMode, StorageDriverType } from '@research/shared-types';
+import type { PolkadotProductAdapter } from '@research/sdk-adapter';
 import { useI18n, type TranslationKey } from '../i18n/index.js';
 import { DRIVER_PRESETS } from './byos-presets.js';
 import { ByosTemplateDrawer } from './ByosTemplateDrawer.js';
+import { PsNodeSetupFields } from './PsNodeSetupFields.js';
 import { R2SetupFields } from './R2SetupFields.js';
 
 export interface StorageSetupWizardProps {
+  readonly adapter: PolkadotProductAdapter;
   readonly driverType: StorageDriverType;
   readonly r2AuthMode: R2AuthMode;
   readonly gatewayPrefix: string;
@@ -13,6 +16,7 @@ export interface StorageSetupWizardProps {
   readonly token: string;
   readonly r2AccessKeyId: string;
   readonly r2SecretAccessKey: string;
+  readonly psNodeSpaceId: string;
   readonly busy: boolean;
   readonly onSelectDriver: (next: StorageDriverType, nextR2Mode?: R2AuthMode) => void;
   readonly onR2AuthModeChange: (next: R2AuthMode) => void;
@@ -21,6 +25,7 @@ export interface StorageSetupWizardProps {
   readonly onTokenChange: (val: string) => void;
   readonly onR2AccessKeyIdChange: (val: string) => void;
   readonly onR2SecretAccessKeyChange: (val: string) => void;
+  readonly onPsNodeSpaceIdChange: (val: string) => void;
   readonly onAutoProvisionR2: (apiToken: string, provisionerEndpoint: string) => Promise<void>;
   readonly onCopied: (msg: string) => void;
 }
@@ -30,6 +35,7 @@ const PRESET_LABEL_KEYS: Record<StorageDriverType, TranslationKey> = {
   ipfs: 'preset.ipfs.label',
   gdrive: 'preset.gdrive.label',
   arweave: 'preset.arweave.label',
+  'ps-node': 'preset.psNode.label',
 };
 
 export const StorageSetupWizard: React.FC<StorageSetupWizardProps> = (props) => {
@@ -71,6 +77,7 @@ export const StorageSetupWizard: React.FC<StorageSetupWizardProps> = (props) => 
           <option value="ipfs">{t(PRESET_LABEL_KEYS.ipfs)}</option>
           <option value="gdrive">{t(PRESET_LABEL_KEYS.gdrive)}</option>
           <option value="arweave">{t(PRESET_LABEL_KEYS.arweave)}</option>
+          {driverType === 'ps-node' && <option value="ps-node">{t(PRESET_LABEL_KEYS['ps-node'])}</option>}
         </select>
       </label>
 
@@ -162,6 +169,26 @@ export const StorageSetupWizard: React.FC<StorageSetupWizardProps> = (props) => 
           <p className="muted-text">{t('preset.arweave.hint')}</p>
         </>
       )}
+
+      <details
+        className="advanced-drawer"
+        data-testid="ps-node-advanced-drawer"
+        open={driverType === 'ps-node'}
+        style={{ marginTop: 8 }}
+      >
+        <summary>{t('storage.psNodeSummary')}</summary>
+        <PsNodeSetupFields
+          adapter={props.adapter}
+          isActiveDriver={driverType === 'ps-node'}
+          origin={props.gatewayPrefix}
+          spaceId={props.psNodeSpaceId}
+          busy={props.busy}
+          onActivatePsNode={() => props.onSelectDriver('ps-node')}
+          onOriginChange={props.onGatewayPrefixChange}
+          onSpaceIdChange={props.onPsNodeSpaceIdChange}
+          onNotice={props.onCopied}
+        />
+      </details>
     </div>
   );
 };

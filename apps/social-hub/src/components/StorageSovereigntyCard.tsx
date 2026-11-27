@@ -34,6 +34,7 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
   const [token, setToken] = useState(byosSettings?.authorizationToken ?? '');
   const [r2AccessKeyId, setR2AccessKeyId] = useState(byosSettings?.r2AccessKeyId ?? '');
   const [r2SecretAccessKey, setR2SecretAccessKey] = useState(byosSettings?.r2SecretAccessKey ?? '');
+  const [psNodeSpaceId, setPsNodeSpaceId] = useState(byosSettings?.psNodeSpaceId ?? '');
   const [localStats, setLocalStats] = useState({ articles: 0, bookNotes: 0 });
   const [latestUri, setLatestUri] = useState<string | null>(chainManifestUri);
   const [backupPreview, setBackupPreview] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
     setR2AuthMode(detectInitialR2Mode(byosSettings)); setGatewayPrefix(byosSettings.publicGatewayPrefix);
     setUploadEndpoint(byosSettings.uploadEndpoint ?? ''); setToken(byosSettings.authorizationToken ?? '');
     setR2AccessKeyId(byosSettings.r2AccessKeyId ?? ''); setR2SecretAccessKey(byosSettings.r2SecretAccessKey ?? '');
+    setPsNodeSpaceId(byosSettings.psNodeSpaceId ?? '');
   }, [byosSettings]);
 
   const handleSelectDriver = (next: StorageDriverType, nextR2Mode?: R2AuthMode) => {
@@ -83,6 +85,7 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
 
   const buildSettings = (): UserByosStorageSettingsV1 => buildByosDraftSettings({
     driverType, mode, r2AuthMode, gatewayPrefix, uploadEndpoint, token, r2AccessKeyId, r2SecretAccessKey,
+    ...(psNodeSpaceId ? { psNodeSpaceId } : {}),
     ipfsDefaultGateway: DRIVER_PRESETS.ipfs.gateway, ipfsDefaultUpload: DRIVER_PRESETS.ipfs.upload,
   });
 
@@ -247,13 +250,13 @@ export const StorageSovereigntyCard: React.FC<StorageSovereigntyCardProps> = ({
 
           {mode === 'byos' && (
             <StorageSetupWizard
-              driverType={driverType} r2AuthMode={r2AuthMode} gatewayPrefix={gatewayPrefix}
-              uploadEndpoint={uploadEndpoint} token={token} r2AccessKeyId={r2AccessKeyId}
-              r2SecretAccessKey={r2SecretAccessKey} busy={busy || testing}
-              onSelectDriver={handleSelectDriver} onR2AuthModeChange={handleR2AuthModeChange}
+              adapter={controller.adapter} driverType={driverType} r2AuthMode={r2AuthMode}
+              gatewayPrefix={gatewayPrefix} uploadEndpoint={uploadEndpoint} token={token}
+              r2AccessKeyId={r2AccessKeyId} r2SecretAccessKey={r2SecretAccessKey} psNodeSpaceId={psNodeSpaceId}
+              busy={busy || testing} onSelectDriver={handleSelectDriver} onR2AuthModeChange={handleR2AuthModeChange}
               onGatewayPrefixChange={setGatewayPrefix} onUploadEndpointChange={setUploadEndpoint}
               onTokenChange={setToken} onR2AccessKeyIdChange={setR2AccessKeyId}
-              onR2SecretAccessKeyChange={setR2SecretAccessKey}
+              onR2SecretAccessKeyChange={setR2SecretAccessKey} onPsNodeSpaceIdChange={setPsNodeSpaceId}
               onAutoProvisionR2={handleAutoProvisionR2} onCopied={setMsg}
             />
           )}

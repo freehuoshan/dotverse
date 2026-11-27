@@ -29,6 +29,12 @@ export const DRIVER_PRESETS: Record<
     upload: 'https://my-arweave-uploader.workers.dev/',
     hint: '读取 arweave.net 原生支持；写入请填写自建 *.workers.dev 代理端点（直接填官方 uploader.irys.xyz 需 ANS-104 签名）。',
   },
+  'ps-node': {
+    label: '高级自托管节点 ps-node（自有 Linux 服务器 · 挑战登录 · 分片断点续传）',
+    gateway: 'https://space.example.com/',
+    upload: '',
+    hint: '进阶选项：连接你自己在 Linux 主机部署的个人空间节点 (ps-node OpenAPI 3.1)。登录会话令牌仅驻留内存、绝不落盘，内容随时可一键迁回 R2 / IPFS。',
+  },
 };
 
 export const R2_S3_ENDPOINT_PLACEHOLDER = 'https://<account-id>.r2.cloudflarestorage.com/<bucket-name>';

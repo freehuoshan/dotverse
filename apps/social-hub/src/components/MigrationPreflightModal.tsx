@@ -56,6 +56,14 @@ export const MigrationPreflightModal: React.FC<MigrationPreflightModalProps> = (
           </div>
         </div>
 
+        {plan.notices && plan.notices.length > 0 && (
+          <div className="alert-ok" data-testid="migration-preflight-notices" style={{ marginBottom: 12 }}>
+            {plan.notices.map((n, idx) => (
+              <div key={`notice_${idx}`}>{n}</div>
+            ))}
+          </div>
+        )}
+
         {plan.blockers.length > 0 && (
           <div className="alert-warn" style={{ marginBottom: 12 }}>
             <strong>检测到 {plan.blockers.length} 项迁移前置注意事项：</strong>

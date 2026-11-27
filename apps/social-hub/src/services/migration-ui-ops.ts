@@ -68,12 +68,15 @@ export function buildByosDraftSettings(input: {
   readonly token: string;
   readonly r2AccessKeyId: string;
   readonly r2SecretAccessKey: string;
+  readonly psNodeSpaceId?: string;
   readonly ipfsDefaultGateway: string;
   readonly ipfsDefaultUpload: string;
 }): UserByosStorageSettingsV1 {
   const cleanGateway = input.driverType === 'ipfs' && !input.gatewayPrefix.trim() ? input.ipfsDefaultGateway : input.gatewayPrefix.trim();
-  const cleanUpload =
-    input.driverType === 'ipfs' && !input.uploadEndpoint.trim()
+  const isPsNode = input.driverType === 'ps-node';
+  const cleanUpload = isPsNode
+    ? ''
+    : input.driverType === 'ipfs' && !input.uploadEndpoint.trim()
       ? input.ipfsDefaultUpload
       : input.driverType === 'gdrive' ? cleanGateway : input.uploadEndpoint.trim();
   const isR2S3 = input.driverType === 'r2' && input.r2AuthMode === 's3';
@@ -82,10 +85,11 @@ export function buildByosDraftSettings(input: {
     mode: input.mode,
     publicGatewayPrefix: cleanGateway,
     ...(cleanUpload ? { uploadEndpoint: cleanUpload } : {}),
-    ...(!isR2S3 && input.token.trim() ? { authorizationToken: input.token.trim() } : {}),
+    ...(!isR2S3 && !isPsNode && input.token.trim() ? { authorizationToken: input.token.trim() } : {}),
     ...(input.driverType === 'r2' ? { r2AuthMode: input.r2AuthMode } : {}),
     ...(isR2S3 && input.r2AccessKeyId.trim() ? { r2AccessKeyId: input.r2AccessKeyId.trim() } : {}),
     ...(isR2S3 && input.r2SecretAccessKey.trim() ? { r2SecretAccessKey: input.r2SecretAccessKey.trim() } : {}),
+    ...(isPsNode && input.psNodeSpaceId?.trim() ? { psNodeSpaceId: input.psNodeSpaceId.trim() } : {}),
     updatedAt: Date.now(),
   };
 }
