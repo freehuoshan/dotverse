@@ -1,0 +1,154 @@
+import {
+  appErr,
+  ok,
+  validateSpaceManifestV1,
+  type AppError,
+  type Result,
+  type SpaceManifestV1,
+  type SpaceRecordV1,
+  type UserByosStorageSettingsV1,
+} from '@research/shared-types';
+import {
+  CANONICAL_HUB_DOMAIN,
+  isSameAccountAddress,
+  type PolkadotProductAdapter,
+} from '@research/sdk-adapter';
+import type {
+  ExternalContentStorageDriver,
+  LocalFirstSyncEngine,
+  PendingChainSyncStateV1,
+} from '@research/storage-drivers';
+import { createDriverByType, createDriverFromByosSettings } from './content-reader.js';
+import { markManifestSyncedOnChain, recordPendingManifestChange } from './pending-chain-sync.js';
+
+export const CANONICAL_HOST_APP_URL = `polkadot://app.${CANONICAL_HUB_DOMAIN}/`;
+
+/**
+ * Inside Polkadot Host, root `dotversehub30.dot` and `app.dotversehub30.dot` are separate sandbox
+ * origins. When opened on the root domain without a standalone `?space=` target, guide users to
+ * `polkadot://app.dotversehub30.dot/` so caches and Host entropy never split across two origins.
+ */
+export function detectCanonicalHostEntryRedirect(params: {
+  readonly adapterMode: 'host' | 'mock';
+  readonly hostDomain: string | null;
+  readonly standaloneTarget: string | null;
+}): string | null {
+  if (params.adapterMode !== 'host' || params.standaloneTarget) return null;
+  const clean = params.hostDomain?.trim().toLowerCase() ?? '';
+  if (clean === CANONICAL_HUB_DOMAIN) return CANONICAL_HOST_APP_URL;
+  return null;
+}
+
+/** Lists all on-chain SpaceRegistry records owned by the active account, deduplicated by dotName (newest first). */
+export async function listOwnedSpacesOnChain(
+  adapter: PolkadotProductAdapter
+): Promise<readonly SpaceRecordV1[]> {
+  const account = adapter.getCurrentAccount();
+  if (!account) return [];
+  const listRes = await adapter.chain.listSpaceRecords();
+  if (!listRes.ok) return [];
+  const byName = new Map<string, SpaceRecordV1>();
+  const sorted = listRes.value
+    .filter((r) => isSameAccountAddress(r.owner, account.address))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  for (const rec of sorted) {
+    const key = rec.dotName.trim().toLowerCase();
+    if (!byName.has(key)) byName.set(key, rec);
+  }
+  return Array.from(byName.values());
+}
+
+/**
+ * Plan A auto-decrypt: when local BYOS settings are absent (new device / fresh origin) and the
+ * space manifest contains an `encryptedByosVault`, decrypt it locally via Host RFC-0007
+ * `deriveEntropy` and automatically activate the user's BYOS driver with 0 manual re-entry.
+ */
+export async function tryAutoRestoreByosVault(params: {
+  readonly adapter: PolkadotProductAdapter;
+  readonly syncEngine: LocalFirstSyncEngine;
+  readonly manifest: SpaceManifestV1 | null;
+  readonly currentByos: UserByosStorageSettingsV1 | null;
+}): Promise<{
+  readonly byos: UserByosStorageSettingsV1 | null;
+  readonly driver: ExternalContentStorageDriver;
+  readonly restored: boolean;
+}> {
+  const currentDriver = params.syncEngine.getStorageDriver();
+  if (params.currentByos?.mode === 'byos') {
+    return { byos: params.currentByos, driver: currentDriver, restored: false };
+  }
+  const vault = params.manifest?.encryptedByosVault;
+  if (!vault || !params.adapter.decryptByosSettingsVault) {
+    return { byos: params.currentByos, driver: currentDriver, restored: false };
+  }
+  const dec = await params.adapter.decryptByosSettingsVault(vault);
+  if (!dec.ok) {
+    return { byos: params.currentByos, driver: currentDriver, restored: false };
+  }
+  await params.syncEngine.saveByosSettings(dec.value);
+  const nextDriver = createDriverFromByosSettings(dec.value, dec.value.driverType, params.adapter);
+  params.syncEngine.setStorageDriver(nextDriver);
+  return { byos: dec.value, driver: nextDriver, restored: true };
+}
+
+/**
+ * Refreshes the active space's manifest after saving BYOS settings so the encrypted cross-device
+ * vault is written (or removed when opted out) and queued for 1-click chain pointer sync.
+ */
+export async function refreshActiveManifestVaultAfterByosSave(
+  syncEngine: LocalFirstSyncEngine
+): Promise<{ readonly manifest: SpaceManifestV1; readonly manifestUri: string } | null> {
+  const curRes = await syncEngine.getLocalManifest();
+  const cur = curRes.ok ? curRes.value : null;
+  if (!cur) return null;
+  const driver = syncEngine.getStorageDriver();
+  const snap = await syncEngine.initOrUpdateSpaceManifest({
+    dotName: cur.dotName,
+    profile: cur.profile,
+    storageConfig: { primaryDriver: driver.driverType, publicGatewayPrefix: driver.gatewayPrefix },
+    ...(cur.redirectTo ? { redirectTo: cur.redirectTo } : {}),
+  });
+  if (!snap.ok) return null;
+  await recordPendingManifestChange(syncEngine, snap.value.manifestUri, cur.profile.interests.slice(0, 4), 1);
+  return { manifest: snap.value.manifest, manifestUri: snap.value.manifestUri };
+}
+
+export interface SwitchedSpaceContext {
+  readonly manifest: SpaceManifestV1;
+  readonly byos: UserByosStorageSettingsV1 | null;
+  readonly driver: ExternalContentStorageDriver;
+  readonly chainManifestUri: string;
+  readonly pendingSync: PendingChainSyncStateV1;
+  readonly vaultRestoredFromManifest: boolean;
+}
+
+/** Switches the active workspace on this device to another `.dot` space owned by the same account. */
+export async function switchActiveOwnedSpace(
+  adapter: PolkadotProductAdapter,
+  syncEngine: LocalFirstSyncEngine,
+  record: SpaceRecordV1
+): Promise<Result<SwitchedSpaceContext, AppError>> {
+  const reader = createDriverByType('arweave', adapter);
+  const remoteRes = await reader.getJson<unknown>(record.manifestUri, undefined, { fresh: true });
+  if (!remoteRes.ok) return remoteRes;
+  const valid = validateSpaceManifestV1(remoteRes.value);
+  if (!valid.ok) return valid;
+  const hydrated = await syncEngine.hydrateLocalManifest(valid.value);
+  if (!hydrated.ok) return hydrated;
+  const syncedState = await markManifestSyncedOnChain(syncEngine, record.manifestUri);
+  const byosRes = await syncEngine.loadByosSettings();
+  const vaultRes = await tryAutoRestoreByosVault({
+    adapter,
+    syncEngine,
+    manifest: valid.value,
+    currentByos: byosRes.ok ? byosRes.value : null,
+  });
+  return ok({
+    manifest: valid.value,
+    byos: vaultRes.byos,
+    driver: vaultRes.driver,
+    chainManifestUri: record.manifestUri,
+    pendingSync: syncedState,
+    vaultRestoredFromManifest: vaultRes.restored,
+  });
+}

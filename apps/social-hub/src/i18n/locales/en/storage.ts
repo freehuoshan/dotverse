@@ -114,4 +114,5 @@ export const enStorage: Record<keyof typeof zhCNStorage, string> = {
   'storage.r2ProvisionerCopyCode': 'Copy Stateless Provisioner Worker Code',
   'storage.r2ProvisionerCopied': 'Copied stateless R2 Provisioner Worker code (0 bindings, 0 secrets)',
   'storage.legacyNotice': '{count} existing item(s) still reside on legacy storage ({origins}). They remain readable, but deleting them cannot purge files on the old provider; expand settings and run One-Click Migrate.',
+  'storage.vaultSyncLabel': '🔐 Sync this storage config across devices via wallet-encrypted vault (AES-256-GCM from Host entropy; excludes ps-node session tokens)',
 };

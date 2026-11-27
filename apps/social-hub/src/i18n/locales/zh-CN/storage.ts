@@ -112,4 +112,5 @@ export const zhCNStorage = {
   'storage.r2ProvisionerCopyCode': '复制无状态 Provisioner Worker 代码',
   'storage.r2ProvisionerCopied': '已复制无状态 R2 Provisioner Worker 代码（零变量、零密钥，可直接粘贴部署）',
   'storage.legacyNotice': '检测到 {count} 篇旧内容仍存放在旧存储（{origins}）。旧内容仍可正常阅读，但直接删除无法清理旧端文件；建议展开设置点击「一键将全部内容迁移到新存储」。',
+  'storage.vaultSyncLabel': '🔐 跨设备自动加密同步此存储配置（使用波卡钱包真熵 AES-256-GCM 加密，仅本人可解；不含 ps-node 会话令牌）',
 } as const;

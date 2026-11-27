@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type {
-  ContentIndexEntryV1, SpaceManifestV1, SpaceTheme,
+  ContentIndexEntryV1, SpaceManifestV1, SpaceRecordV1, SpaceTheme,
   StorageDriverType, UserByosStorageSettingsV1,
 } from '@research/shared-types';
 import { CANONICAL_HUB_DOMAIN, buildSpaceUrls, validateStandaloneDotLabel } from '@research/sdk-adapter';
@@ -17,17 +17,19 @@ interface OnboardingPanelProps {
   readonly activeManifest: SpaceManifestV1 | null;
   readonly byosSettings: UserByosStorageSettingsV1 | null;
   readonly chainManifestUri: string | null;
+  readonly ownedSpaces?: readonly SpaceRecordV1[];
   readonly initialCreateMode?: 'subname' | 'standalone';
   readonly onByosChanged: (next: UserByosStorageSettingsV1) => void;
   readonly onSpaceUpdated: (manifest: SpaceManifestV1) => void;
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
   readonly onEditItem: (entry: ContentIndexEntryV1) => void;
   readonly onNavigateTab: (tab: HubTab) => void;
   readonly onOpenSpaceInApp: (dotName: string) => void;
 }
 
 export const OnboardingPanel: React.FC<OnboardingPanelProps> = ({
-  controller, activeManifest, byosSettings, chainManifestUri,
-  initialCreateMode = 'subname', onByosChanged, onSpaceUpdated,
+  controller, activeManifest, byosSettings, chainManifestUri, ownedSpaces,
+  initialCreateMode = 'subname', onByosChanged, onSpaceUpdated, onSwitchOwnedSpace,
   onEditItem, onNavigateTab, onOpenSpaceInApp,
 }) => {
   const { t, formatError, formatProgress, formatCleanupNote } = useI18n();
@@ -147,6 +149,7 @@ export const OnboardingPanel: React.FC<OnboardingPanelProps> = ({
       {activeManifest && (
         <MySpaceHeroCard
           controller={controller} manifest={activeManifest} editingProfile={editingProfile} showUpgrade={showUpgrade}
+          {...(ownedSpaces ? { ownedSpaces } : {})} {...(onSwitchOwnedSpace ? { onSwitchOwnedSpace } : {})}
           onToggleEdit={() => setEditingProfile((v) => !v)} onToggleUpgrade={() => setShowUpgrade((v) => !v)}
           onNavigateTab={onNavigateTab} onOpenInHost={handleOpenMySpaceHost} onOpenInApp={onOpenSpaceInApp}
           onCopyUrl={handleCopyMySpace} onManifestUpdated={onSpaceUpdated}

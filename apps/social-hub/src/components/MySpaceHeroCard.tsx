@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import type { SpaceManifestV1 } from '@research/shared-types';
+import type { SpaceManifestV1, SpaceRecordV1 } from '@research/shared-types';
 import { buildSpaceUrls, verifyManifestV2, type PocketCardValidationReceipt } from '@research/sdk-adapter';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
@@ -18,20 +18,14 @@ interface MySpaceHeroCardProps {
   readonly onOpenInApp: (dotName: string) => void;
   readonly onCopyUrl: () => Promise<void>;
   readonly onManifestUpdated?: (manifest: SpaceManifestV1) => void;
+  readonly ownedSpaces?: readonly SpaceRecordV1[];
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
 }
 
 export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
-  controller,
-  manifest,
-  editingProfile,
-  showUpgrade,
-  onToggleEdit,
-  onToggleUpgrade,
-  onNavigateTab,
-  onOpenInHost,
-  onOpenInApp,
-  onCopyUrl,
-  onManifestUpdated,
+  controller, manifest, editingProfile, showUpgrade, onToggleEdit, onToggleUpgrade,
+  onNavigateTab, onOpenInHost, onOpenInApp, onCopyUrl, onManifestUpdated,
+  ownedSpaces, onSwitchOwnedSpace,
 }) => {
   const { t, formatError } = useI18n();
   const urls = buildSpaceUrls(manifest.dotName);
@@ -86,7 +80,26 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
           <div className="identity-info">
             <div className="identity-name-line">
               <h2>{manifest.profile.displayName}</h2>
-              <span className="dot-pill dark">{manifest.dotName}</span>
+              {ownedSpaces && ownedSpaces.length > 1 && onSwitchOwnedSpace ? (
+                <select
+                  aria-label={t('hero.switchSpaceAria')}
+                  data-testid="owned-space-switcher"
+                  className="dot-pill dark"
+                  value={manifest.dotName}
+                  onChange={(e) => {
+                    const target = ownedSpaces.find((s) => s.dotName === e.target.value);
+                    if (!target) return;
+                    setLocalMsg(t('hero.switchingSpace', { dotName: target.dotName }));
+                    void onSwitchOwnedSpace(target).then(() => setLocalMsg(t('hero.switchedSpace', { dotName: target.dotName })));
+                  }}
+                >
+                  {ownedSpaces.map((s) => (
+                    <option key={s.dotName} value={s.dotName}>{s.dotName}</option>
+                  ))}
+                </select>
+              ) : (
+                <span className="dot-pill dark">{manifest.dotName}</span>
+              )}
               {sigValid && <span className="badge-verified">{t('preview.badgeSigFull')}</span>}
               {manifest.circles.length > 0 && (
                 <span className="tag-chip">{t('hero.circlesCount', { count: manifest.circles.length })}</span>

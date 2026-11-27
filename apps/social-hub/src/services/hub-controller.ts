@@ -39,6 +39,9 @@ import {
 import { hubDiagnostics, installGlobalDiagnosticsHandle, registerDiagnosticsContextProvider } from './diagnostics.js';
 import { runUiMigrationPreflight } from './migration-ui-ops.js';
 import {
+  refreshActiveManifestVaultAfterByosSave, switchActiveOwnedSpace, type SwitchedSpaceContext,
+} from './multi-space-ops.js';
+import {
   probeWorkspaceRemoteConflict,
   resolveWorkspaceRemoteConflict,
   type ConflictResolutionStrategy,
@@ -48,7 +51,8 @@ import {
 export type {
   ChainSyncReceipt, ConflictResolutionStrategy, CreateBookListParams, CreateMediaPostParams,
   DiscoveredSpaceCard, DiscoveryQueryOptions, ManifestConflictState, MarkdownNoteImportInput,
-  PendingChainSyncStateV1, PocketCardValidationReceipt, ReadableContentDocument, SyncedAccountContext,
+  PendingChainSyncStateV1, PocketCardValidationReceipt, ReadableContentDocument,
+  SwitchedSpaceContext, SyncedAccountContext,
 };
 
 export class SocialHubController {
@@ -63,7 +67,7 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
-    installGlobalDiagnosticsHandle('2.0.0');
+    installGlobalDiagnosticsHandle('2.1.0');
     registerDiagnosticsContextProvider(() => ({
       adapterMode: this.adapter.mode,
       account: this.adapter.getCurrentAccount()?.address ?? null,
@@ -91,8 +95,18 @@ export class SocialHubController {
       this.activeByos = settings;
       this.activeDriver = createDriverFromByosSettings(settings, settings.driverType, this.adapter);
       this.syncEngine.setStorageDriver(this.activeDriver);
+      void refreshActiveManifestVaultAfterByosSave(this.syncEngine).catch(() => null);
       return ok(settings);
     }, { driverType: settings.driverType, mode: settings.mode, gatewayPrefix: settings.publicGatewayPrefix });
+  }
+
+  async switchOwnedSpace(record: SpaceRecordV1): Promise<Result<SwitchedSpaceContext, AppError>> {
+    return hubDiagnostics.traceResult('space.switchOwned', async () => {
+      const res = await switchActiveOwnedSpace(this.adapter, this.syncEngine, record);
+      if (!res.ok) return res;
+      this.activeByos = res.value.byos; this.activeDriver = res.value.driver;
+      return res;
+    }, { dotName: record.dotName });
   }
 
   async testByosConnection(settings: UserByosStorageSettingsV1): Promise<Result<{ readonly latencyMs: number; readonly mode: 'byos-live' | 'trial-mirror' }, AppError>> {
@@ -136,43 +150,29 @@ export class SocialHubController {
   }
 
   async bindSubnameAndActivateSpace(params: {
-    readonly subLabel: string;
-    readonly parentDomain?: string;
-    readonly driverType: StorageDriverType;
-    readonly profile: SpaceProfileV1;
+    readonly subLabel: string; readonly parentDomain?: string; readonly driverType: StorageDriverType; readonly profile: SpaceProfileV1;
   }): Promise<Result<{ record: SpaceRecordV1; snapshot: PublishSnapshotResult }, AppError>> {
-    const parentDomain =
-      params.parentDomain ?? (this.adapter.mode === 'host' ? CANONICAL_HUB_DOMAIN : 'yourapp.dot');
+    const parentDomain = params.parentDomain ?? (this.adapter.mode === 'host' ? CANONICAL_HUB_DOMAIN : 'yourapp.dot');
     const priorRes = await this.syncEngine.getLocalManifest();
     const hadPrior = priorRes.ok && Boolean(priorRes.value);
     this.activeDriver = createDriverFromByosSettings(this.activeByos, params.driverType, this.adapter);
     this.syncEngine.setStorageDriver(this.activeDriver);
     const dotName = `${params.subLabel.trim().toLowerCase()}.${parentDomain}`;
     const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
-      dotName,
-      profile: params.profile,
+      dotName, profile: params.profile,
       storageConfig: { primaryDriver: this.activeDriver.driverType, publicGatewayPrefix: this.activeDriver.gatewayPrefix },
     });
     if (!snapRes.ok) return snapRes;
     const bindRes = await this.bindingService.bindSubnameSpace({
-      parentDomain,
-      subLabel: params.subLabel,
-      manifestUri: snapRes.value.manifestUri,
-      interests: params.profile.interests,
+      parentDomain, subLabel: params.subLabel, manifestUri: snapRes.value.manifestUri, interests: params.profile.interests,
     });
-    if (!bindRes.ok) {
-      if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest();
-      return bindRes;
-    }
+    if (!bindRes.ok) { if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest(); return bindRes; }
     await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
     return ok({ record: bindRes.value, snapshot: snapRes.value });
   }
 
   async bindStandaloneDotAndActivateSpace(params: {
-    readonly dotName: string;
-    readonly driverType: StorageDriverType;
-    readonly profile: SpaceProfileV1;
-    readonly onProgress?: (step: string) => void;
+    readonly dotName: string; readonly driverType: StorageDriverType; readonly profile: SpaceProfileV1; readonly onProgress?: (step: string) => void;
   }): Promise<Result<{ record: SpaceRecordV1; snapshot: PublishSnapshotResult }, AppError>> {
     const priorRes = await this.syncEngine.getLocalManifest();
     const hadPrior = priorRes.ok && Boolean(priorRes.value);
@@ -180,23 +180,15 @@ export class SocialHubController {
     this.syncEngine.setStorageDriver(this.activeDriver);
     const cleanDot = params.dotName.trim().toLowerCase();
     const snapRes = await this.syncEngine.initOrUpdateSpaceManifest({
-      dotName: cleanDot,
-      profile: params.profile,
+      dotName: cleanDot, profile: params.profile,
       storageConfig: { primaryDriver: this.activeDriver.driverType, publicGatewayPrefix: this.activeDriver.gatewayPrefix },
     });
     if (!snapRes.ok) return snapRes;
     const upgRes = await this.bindingService.upgradeToStandaloneDot({
-      newDotName: cleanDot,
-      newManifestUri: snapRes.value.manifestUri,
-      interests: params.profile.interests,
-      displayName: params.profile.displayName,
-      description: params.profile.bio,
-      ...(params.onProgress ? { onProgress: params.onProgress } : {}),
+      newDotName: cleanDot, newManifestUri: snapRes.value.manifestUri, interests: params.profile.interests,
+      displayName: params.profile.displayName, description: params.profile.bio, ...(params.onProgress ? { onProgress: params.onProgress } : {}),
     });
-    if (!upgRes.ok) {
-      if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest();
-      return upgRes;
-    }
+    if (!upgRes.ok) { if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest(); return upgRes; }
     await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
     return ok({ record: upgRes.value, snapshot: snapRes.value });
   }

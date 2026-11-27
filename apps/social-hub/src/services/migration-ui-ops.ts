@@ -69,6 +69,7 @@ export function buildByosDraftSettings(input: {
   readonly r2AccessKeyId: string;
   readonly r2SecretAccessKey: string;
   readonly psNodeSpaceId?: string;
+  readonly syncVaultAcrossDevices?: boolean;
   readonly ipfsDefaultGateway: string;
   readonly ipfsDefaultUpload: string;
 }): UserByosStorageSettingsV1 {
@@ -90,6 +91,7 @@ export function buildByosDraftSettings(input: {
     ...(isR2S3 && input.r2AccessKeyId.trim() ? { r2AccessKeyId: input.r2AccessKeyId.trim() } : {}),
     ...(isR2S3 && input.r2SecretAccessKey.trim() ? { r2SecretAccessKey: input.r2SecretAccessKey.trim() } : {}),
     ...(isPsNode && input.psNodeSpaceId?.trim() ? { psNodeSpaceId: input.psNodeSpaceId.trim() } : {}),
+    ...(input.syncVaultAcrossDevices !== undefined ? { syncVaultAcrossDevices: input.syncVaultAcrossDevices } : {}),
     updatedAt: Date.now(),
   };
 }

@@ -173,3 +173,13 @@
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` `contenthash` Block `16273978`（tx `0xd002f614b6371244363712fb0184d220c602898102502bb52a7987d4e319b9ab`）；应用子域 `app.dotversehub30.dot` 原子更新 `contenthash + executable`（tx `0x8296d8fd3f67b3e8274f997366dda5b26898b6b434a2ea8d40fbfdefa07935ae`）。经 `dotns content view` 与 `dotns text view app.dotversehub30.dot executable` 独立回读，主域与子域均为新 CID 且 `{"$v":1,"kind":"app","appVersion":[2,0,0]}`；Web 网关 `https://dotversehub30.dev-dot.li/` 返回 `HTTP/2 200`。
   - **发布后 Desktop 真机自动拉取巡检（`v2.0.0`）：** 重载 `polkadot://app.dotversehub30.dot/` 后，Polkadot Desktop `0.1.4` 自动拉取最新 **`/assets/index-7QxC3io4.js`**，`npm run qa:patrol` 4 页签 `0px` 溢出、5 项深度交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795746334644.json`）。
   - **后续按需项：** 自定义域 R2 真桶（`V-06`/`V-07`）与公网 HTTPS `ps-node` VPS 联调可在具备对应域名/服务器时按需补充。
+
+## 16. 2026-11-27 `v2.1.0` 候选完成（跨设备真熵加密存储保险箱 + Host 规范入口收口 + 多空间切换）
+
+- **方案 A 跨设备端到端加密 BYOS 保险箱（`EncryptedByosVaultV1`）：**
+  - `docs/DATA_SCHEMAS.md`、`packages/shared-types/src/{byos-vault.ts,schemas.ts,index.ts}`：新增向后兼容的 `SpaceManifestV1.encryptedByosVault` 与 `UserByosStorageSettingsV1.syncVaultAcrossDevices`。
+  - `packages/sdk-adapter/src/byos-vault-crypto.ts`（+ `types.ts`/`host-sdk-adapter.ts`/`mock-host-adapter.ts`）：仅使用波卡 Host RFC-0007 `deriveEntropy('dotverse:byos-vault-aes256:v1')` 派生 256-bit 密钥 + `AES-256-GCM` 加解密（**安全红线：绝不降级到公开地址派生密钥；绝不含 `ps-node` 内存 Bearer 令牌**）。
+  - `packages/storage-drivers/src/{vault-sync-helper.ts,local-first-engine.ts}`、`apps/social-hub/src/services/multi-space-ops.ts`、`StorageSovereigntyCard.tsx`：保存 BYOS 时自动加密写入清单（默认勾选开关，关闭即移除）；新设备（Linux / macOS / Android）登录后拉回清单即自动解密恢复 R2/Pinata 写入配置（0 手动重填）。
+- **Host 规范入口收口与同账户多空间切换：**
+  - `apps/social-hub/src/services/multi-space-ops.ts`、`components/{WorkspaceBanners.tsx,MySpaceHeroCard.tsx,OnboardingPanel.tsx}`、`App.tsx`：Host 容器内误开根域 `dotversehub30.dot` 时展示横幅一键切换至规范入口 `polkadot://app.dotversehub30.dot/`；「我的空间」识别链上同一账户名下所有 `.dot` 空间（如 `jon123` / `jon2343`）支持下拉一键切换。
+- **验证结果：** `npm run verify:local` **91/91** 全绿（新增 `apps/social-hub/test/v21-vault-and-multispace.test.tsx`），全仓单文件 `<= 300` 行，0 越层 SDK 导入，`0.29.0` Rust-WASM Host E2E **4/4** 全绿；待用户确认后即可原地发布为 `v2.1.0`。

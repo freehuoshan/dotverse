@@ -10,9 +10,10 @@ import {
   type ContentVisibility,
   type Result,
   type SpaceManifestV1,
+  type SpaceRecordV1,
   type UserByosStorageSettingsV1,
 } from '@research/shared-types';
-import { isSameAccountAddress, type DotnsBindingService, type PolkadotProductAdapter } from '@research/sdk-adapter';
+import type { DotnsBindingService, PolkadotProductAdapter } from '@research/sdk-adapter';
 import {
   provisionCloudflareR2OneClick,
   type ExternalContentStorageDriver,
@@ -33,12 +34,15 @@ import {
   markManifestSyncedOnChain,
   recordPendingManifestChange,
 } from './pending-chain-sync.js';
+import { listOwnedSpacesOnChain, tryAutoRestoreByosVault } from './multi-space-ops.js';
 
 export interface SyncedAccountContext {
   readonly manifest: SpaceManifestV1 | null;
   readonly byos: UserByosStorageSettingsV1 | null;
   readonly driver: ExternalContentStorageDriver;
   readonly restoredFromChain: boolean;
+  readonly vaultRestoredFromManifest: boolean;
+  readonly ownedSpaces: readonly SpaceRecordV1[];
   readonly chainManifestUri: string | null;
   readonly pendingSync: PendingChainSyncStateV1;
 }
@@ -63,12 +67,8 @@ export async function syncAccountSpaceContext(
   const account = adapter.getCurrentAccount();
   if (!account) {
     return {
-      manifest: null,
-      byos: null,
-      driver: fallbackDriver,
-      restoredFromChain: false,
-      chainManifestUri: null,
-      pendingSync: EMPTY_PENDING_SYNC,
+      manifest: null, byos: null, driver: fallbackDriver, restoredFromChain: false,
+      vaultRestoredFromManifest: false, ownedSpaces: [], chainManifestUri: null, pendingSync: EMPTY_PENDING_SYNC,
     };
   }
   const byosRes = await syncEngine.loadByosSettings();
@@ -76,48 +76,50 @@ export async function syncAccountSpaceContext(
   const driver = createDriverFromByosSettings(byos, byos?.driverType ?? 'r2', adapter);
   syncEngine.setStorageDriver(driver);
 
-  const pendingSync = await loadPendingChainSync(syncEngine);
-  const localRes = await syncEngine.getLocalManifest();
+  const [pendingSync, localRes, ownedSpaces] = await Promise.all([
+    loadPendingChainSync(syncEngine),
+    syncEngine.getLocalManifest(),
+    listOwnedSpacesOnChain(adapter),
+  ]);
   if (localRes.ok && localRes.value) {
+    const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: localRes.value, currentByos: byos });
     return {
-      manifest: localRes.value,
-      byos,
-      driver,
-      restoredFromChain: false,
-      chainManifestUri: pendingSync.lastSyncedManifestUri,
-      pendingSync,
+      manifest: localRes.value, byos: vaultRes.byos, driver: vaultRes.driver, restoredFromChain: false,
+      vaultRestoredFromManifest: vaultRes.restored, ownedSpaces,
+      chainManifestUri: pendingSync.lastSyncedManifestUri, pendingSync,
     };
   }
 
-  const listRes = await adapter.chain.listSpaceRecords();
-  if (!listRes.ok) {
-    return { manifest: null, byos, driver, restoredFromChain: false, chainManifestUri: null, pendingSync: EMPTY_PENDING_SYNC };
-  }
-  const owned = listRes.value
-    .filter((r) => isSameAccountAddress(r.owner, account.address))
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const owned = ownedSpaces[0];
   if (!owned) {
-    return { manifest: null, byos, driver, restoredFromChain: false, chainManifestUri: null, pendingSync: EMPTY_PENDING_SYNC };
+    return {
+      manifest: null, byos, driver, restoredFromChain: false,
+      vaultRestoredFromManifest: false, ownedSpaces, chainManifestUri: null, pendingSync: EMPTY_PENDING_SYNC,
+    };
   }
 
   const reader = createDriverByType('arweave', adapter);
   const remoteRes = await reader.getJson<unknown>(owned.manifestUri);
   if (!remoteRes.ok) {
-    return { manifest: null, byos, driver, restoredFromChain: false, chainManifestUri: owned.manifestUri, pendingSync: EMPTY_PENDING_SYNC };
+    return {
+      manifest: null, byos, driver, restoredFromChain: false,
+      vaultRestoredFromManifest: false, ownedSpaces, chainManifestUri: owned.manifestUri, pendingSync: EMPTY_PENDING_SYNC,
+    };
   }
   const valid = validateSpaceManifestV1(remoteRes.value);
   if (!valid.ok) {
-    return { manifest: null, byos, driver, restoredFromChain: false, chainManifestUri: owned.manifestUri, pendingSync: EMPTY_PENDING_SYNC };
+    return {
+      manifest: null, byos, driver, restoredFromChain: false,
+      vaultRestoredFromManifest: false, ownedSpaces, chainManifestUri: owned.manifestUri, pendingSync: EMPTY_PENDING_SYNC,
+    };
   }
   await syncEngine.hydrateLocalManifest(valid.value);
   const syncedState = await markManifestSyncedOnChain(syncEngine, owned.manifestUri);
+  const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: valid.value, currentByos: byos });
   return {
-    manifest: valid.value,
-    byos,
-    driver,
-    restoredFromChain: true,
-    chainManifestUri: owned.manifestUri,
-    pendingSync: syncedState,
+    manifest: valid.value, byos: vaultRes.byos, driver: vaultRes.driver, restoredFromChain: true,
+    vaultRestoredFromManifest: vaultRes.restored, ownedSpaces,
+    chainManifestUri: owned.manifestUri, pendingSync: syncedState,
   };
 }
 

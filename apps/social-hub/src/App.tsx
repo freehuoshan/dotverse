@@ -2,18 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { createProductAdapter, detectHostProductDomain, type AccountSession } from '@research/sdk-adapter';
 import type {
   AppError, ContentIndexEntryV1, SpaceManifestV1,
-  SpaceUpdateSignalV1, UserByosStorageSettingsV1,
+  SpaceRecordV1, SpaceUpdateSignalV1, UserByosStorageSettingsV1,
 } from '@research/shared-types';
 import {
   SocialHubController, type ConflictResolutionStrategy,
   type ManifestConflictState, type PendingChainSyncStateV1,
 } from './services/hub-controller.js';
+import { detectCanonicalHostEntryRedirect } from './services/multi-space-ops.js';
 import { EMPTY_PENDING_SYNC } from './services/pending-chain-sync.js';
 import { detectStandaloneSpaceTarget } from './services/space-mode.js';
 import { I18nProvider, useI18n, type LocaleCode } from './i18n/index.js';
 import { TopNavBar, type HubTab } from './components/TopNavBar.js';
 import { PendingSyncBar } from './components/PendingSyncBar.js';
 import { ManifestConflictModal } from './components/ManifestConflictModal.js';
+import { WorkspaceBanners } from './components/WorkspaceBanners.js';
 import { OnboardingPanel } from './components/OnboardingPanel.js';
 import { StudioEditorPanel } from './components/StudioEditorPanel.js';
 import { DiscoveryPlazaPanel } from './components/DiscoveryPlazaPanel.js';
@@ -37,7 +39,10 @@ const AppInner: React.FC = () => {
   const [byosSettings, setByosSettings] = useState<UserByosStorageSettingsV1 | null>(null);
   const [chainManifestUri, setChainManifestUri] = useState<string | null>(null);
   const [pendingSync, setPendingSync] = useState<PendingChainSyncStateV1>(EMPTY_PENDING_SYNC);
+  const [ownedSpaces, setOwnedSpaces] = useState<readonly SpaceRecordV1[]>([]);
+  const [canonicalHostUrl, setCanonicalHostUrl] = useState<string | null>(null);
   const [restoredDotName, setRestoredDotName] = useState<string | null>(null);
+  const [vaultRestoredDriver, setVaultRestoredDriver] = useState<string | null>(null);
   const [editingEntry, setEditingEntry] = useState<ContentIndexEntryV1 | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [recentGossip, setRecentGossip] = useState<SpaceUpdateSignalV1 | null>(null);
@@ -56,12 +61,11 @@ const AppInner: React.FC = () => {
 
   const hydrateAccountWorkspace = async () => {
     const synced = await controller.syncAccountContext();
-    setActiveManifest(synced.manifest);
-    setByosSettings(synced.byos);
-    setChainManifestUri(synced.chainManifestUri);
-    setPendingSync(synced.pendingSync);
-    setEditingEntry(null);
+    setActiveManifest(synced.manifest); setByosSettings(synced.byos);
+    setChainManifestUri(synced.chainManifestUri); setPendingSync(synced.pendingSync);
+    setOwnedSpaces(synced.ownedSpaces); setEditingEntry(null);
     setRestoredDotName(synced.restoredFromChain && synced.manifest ? synced.manifest.dotName : null);
+    setVaultRestoredDriver(synced.vaultRestoredFromManifest && synced.byos ? synced.byos.driverType : null);
     setManifestConflict(null);
     if (synced.manifest) {
       const account = controller.adapter.getCurrentAccount()?.address;
@@ -69,6 +73,15 @@ const AppInner: React.FC = () => {
         if (c && account === controller.adapter.getCurrentAccount()?.address) setManifestConflict(c);
       });
     }
+  };
+
+  const handleSwitchOwnedSpace = async (record: SpaceRecordV1) => {
+    const res = await controller.switchOwnedSpace(record);
+    if (!res.ok) return;
+    setActiveManifest(res.value.manifest); setByosSettings(res.value.byos);
+    setChainManifestUri(res.value.chainManifestUri); setPendingSync(res.value.pendingSync);
+    setVaultRestoredDriver(res.value.vaultRestoredFromManifest && res.value.byos ? res.value.byos.driverType : null);
+    setEditingEntry(null); setRefreshVersion((v) => v + 1);
   };
 
   const handleResolveConflict = async (strategy: ConflictResolutionStrategy) => {
@@ -112,6 +125,7 @@ const AppInner: React.FC = () => {
         setStandaloneTarget(detected);
         return;
       }
+      setCanonicalHostUrl(detectCanonicalHostEntryRedirect({ adapterMode: controller.adapter.mode, hostDomain, standaloneTarget: null }));
       await initHostWalletSession();
     })();
 
@@ -210,19 +224,16 @@ const AppInner: React.FC = () => {
       />
 
       <main className="page-container">
-        {connectError && !session && (
-          <div className="alert-subtle">
-            <span>{t('banner.readOnlyMode', { reason: formatError(connectError) })}</span>
-            <button type="button" className="btn-link" onClick={() => void handleUseDevAccount()}>{t('banner.tryDevAccount')}</button>
-          </div>
-        )}
-
-        {restoredDotName && (
-          <div className="alert-ok" style={{ marginBottom: 14, display: 'flex', justifyContent: 'space-between' }}>
-            <span>{t('banner.restoredFromChain', { dotName: restoredDotName })}</span>
-            <button type="button" className="btn-link" onClick={() => setRestoredDotName(null)}>{t('banner.gotIt')}</button>
-          </div>
-        )}
+        <WorkspaceBanners
+          hasSession={Boolean(session)} connectError={connectError} canonicalHostUrl={canonicalHostUrl}
+          restoredDotName={restoredDotName} vaultRestoredDriver={vaultRestoredDriver} recentGossip={recentGossip}
+          onTryDevAccount={() => void handleUseDevAccount()}
+          onSwitchCanonicalHost={() => { if (canonicalHostUrl) void controller.adapter.navigateTo(canonicalHostUrl); }}
+          onDismissCanonicalHost={() => setCanonicalHostUrl(null)}
+          onDismissRestored={() => setRestoredDotName(null)}
+          onDismissVaultRestored={() => setVaultRestoredDriver(null)}
+          onDismissGossip={() => setRecentGossip(null)}
+        />
 
         <PendingSyncBar
           controller={controller} activeManifest={activeManifest} pendingSync={pendingSync}
@@ -240,14 +251,6 @@ const AppInner: React.FC = () => {
           />
         )}
 
-        {recentGossip && (
-          <div className="live-toast">
-            <span className="live-pulse" />
-            <span><strong>{recentGossip.dot}</strong> {t('banner.gossipUpdated')}</span>
-            <button type="button" className="btn-link" onClick={() => setRecentGossip(null)}>{t('banner.close')}</button>
-          </div>
-        )}
-
         {activeTab === 'discover' && (
           <DiscoveryPlazaPanel
             controller={controller} refreshVersion={refreshVersion} initialQuery={discoverFocusQuery}
@@ -260,8 +263,9 @@ const AppInner: React.FC = () => {
         {activeTab === 'space' && (
           <OnboardingPanel
             controller={controller} activeManifest={activeManifest} byosSettings={byosSettings}
-            chainManifestUri={chainManifestUri} initialCreateMode={onboardingMode}
+            chainManifestUri={chainManifestUri} ownedSpaces={ownedSpaces} initialCreateMode={onboardingMode}
             onByosChanged={setByosSettings} onSpaceUpdated={handleSpaceUpdated}
+            onSwitchOwnedSpace={handleSwitchOwnedSpace}
             onEditItem={(entry) => { setEditingEntry(entry); setActiveTab('write'); }}
             onNavigateTab={(tab) => {
               if (tab === 'write') { setEditingEntry(null); void controller.syncEngine.clearEditorDraft('article'); }
