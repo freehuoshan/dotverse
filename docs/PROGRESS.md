@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** **`v2.1.2` 已原地发布至线上 `dotversehub30.dot` 并通过 Desktop 真机自动拉取 `qa:patrol` 巡检**（修复 Host 交易 65s 过短超时与 Smoldot `validate$` 卡顿补播、失败不丢 `pendingBlobs`、BYOS 表单防静默清零与占位 URL 拦截、保存后即时刷新保险箱待同步状态，并在右上角账户弹窗同步加入空间切换器）。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** **`v2.1.3` 已原地发布至线上 `dotversehub30.dot` 并通过 Polkadot Desktop `0.1.5` 真机自动拉取巡检**（修复 Polkadot Desktop `0.1.5` 下 `getProductContext()` 返回 `app.dotversehub30.dot` 导致手机用无余额 `app.dotversehub30.dot` 账户签名触发 `Invalid.Payment` 的缺陷，同时修正 `polkadot://app.dotversehub30.dot/` 域名检测避免误显规范入口提示条）。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v2.1.2`, `appVersion: [2, 1, 2]`):** `bafybeiguo5v6c42gt6tjzuo3eflacjdxrklzru7yeo7yejnkxvgtxq6s2i`（Bulletin Block `1826164`，P2P `176ms`；主域 DotNS @ Asset Hub Block `16283125`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,2]`；Polkadot Desktop 真机自动拉取 `/assets/index-DADGcK_H.js` `qa:patrol` 0 异常/0 报错全绿；详见下文第 18 节发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v2.1.3`, `appVersion: [2, 1, 3]`):** `bafybeiazs4wa62hpft6jfr67vummt2ywoah4n6slu7a355ginopx4g42dq`（Bulletin Block `1830893`，P2P `193ms`；主域 DotNS @ Asset Hub Block `16296954`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,3]`；Polkadot Desktop `0.1.5` 真机自动拉取 `/assets/index-XYLUUw-S.js`，实测 `dappName="dotversehub30.dot"`，`qa:patrol` 0 异常/0 控制台错误全绿；详见下文第 19 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -208,3 +208,16 @@
   - **Bulletin Chain：** Root CID `bafybeiguo5v6c42gt6tjzuo3eflacjdxrklzru7yeo7yejnkxvgtxq6s2i`，Phase A Block `1826160`（tx `0x4c0255c7...`），Phase B 最终根 Block `1826164`（tx `0x8ec2f068aec1b25e1b627c0d1045c14827afb7218a3609addf4289f106cec703`），12 片全 GRANDPA 最终确认，**P2P retrieval `✓ (176ms)`**。
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16283125`（tx `0x32823814eda247e54dc2d3e1ca31393d7bc60c765e2cb4276ff3c55f44c598db`）；`app.dotversehub30.dot` 原子更新 tx `0x3ce8ac134c2fe630ed2b4b6b625d75803b20be5a31df979e0172df0729e34802`；`dotns` 独立回读双域 CID 一致且 `executable.appVersion=[2,1,2]`，Web 网关 `HTTP/2 200`。
   - **Desktop 真机自动拉取巡检（`v2.1.2`）：** 重载 `polkadot://app.dotversehub30.dot/` 后自动拉取 **`/assets/index-DADGcK_H.js`**，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 报错（报告：`reports/desktop-qa-patrol-1795764709663.json`）。
+
+## 19. 2026-11-27 `v2.1.3` 热修复发布（修复 Polkadot Desktop `0.1.5` `app.<domain>` 签名账户漂移 `Invalid.Payment`）
+
+- **根因定位（Android `adb logcat` + Asset Hub `System.Account` 实证）：**
+  - Polkadot Desktop `0.1.5`（`@parity/truapi@0.31.0`）加载 `polkadot://app.dotversehub30.dot/` 时，`truApi.system.getProductContext().productId` 返回 `app.dotversehub30.dot`。Desktop 在 `getAccount` 时剥离 `app.` 向手机请求 `dotversehub30.dot` 子树，派生出有余额账户 `5Cogp4Y3uX...`（`64.91 PAS`，`nonce=18`）；但在 `createTransaction` 签交易时原样透传 `signer.dotNsIdentifier = "app.dotversehub30.dot"` 给手机，手机按 `//product//app.dotversehub30.dot/0` 派生出 `5HMXMrzh...`（`0 PAS` 仅 5 PGAS、`nonce=0`）签名，导致 Asset Hub 以 `Invalid.Payment` 拒收。
+- **修复与门禁：**
+  - `packages/sdk-adapter/src/{host-kv-wrapper.ts,host-sdk-adapter.ts,index.ts}`：新增 `toCanonicalProductId()` 剥离前缀 `app.`，确保 `HostSdkAdapter` 派生账户、`createDualVersionHostSigner` 签交易与 Ring-VRF 别名统一使用根产品 ID `dotversehub30.dot`；同时 `detectHostProductDomain()` 优先读取 `polkadot:` 协议 `window.location.hostname`，消除 `polkadot://app.dotversehub30.dot/` 上的误显规范入口提示条。
+  - `apps/social-hub/src/services/hub-controller.ts`（诊断版本号 `2.1.3`）、`apps/social-hub/polkadot-app-deploy.config.ts`（`appVersion: [2, 1, 3]`）、`packages/sdk-adapter/test/sdk-adapter.test.ts`（新增 `toCanonicalProductId` 回归单测）。
+  - **验收门禁：** `npm run verify:local` **95/95** + `0.29.0` Rust-WASM Host E2E **4/4（6.3s）** 全绿，修改文件全部 `<= 299` 行。
+- **`v2.1.3` Devnet 原地发布回执（`dotversehub30.dot`，2026-11-27）：**
+  - **Bulletin Chain：** Root CID `bafybeiazs4wa62hpft6jfr67vummt2ywoah4n6slu7a355ginopx4g42dq`，Block `1830893`（tx `0xa80fa552ba1b642cbfbf71a3f0de44989ad98eaa096000b495c2646049e8a7e7`），**P2P retrieval `✓ (193ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16296954`（tx `0x5bcc910b17392ecf3eb3c361bd1ee5fae2ffb12c71766801ec68584483a070cc`）；`app.dotversehub30.dot` 原子更新 tx `0x3161a1ee419a8040e3d0e2072ad494b311180baa603aaddf23d60af0fe5ce31b`；`dotns` 独立回读双域 CID 一致且 `executable.appVersion=[2,1,3]`，Web 网关 `HTTP/2 200`。
+  - **Polkadot Desktop `0.1.5` 真机自动拉取巡检（`v2.1.3`）：** 重开 `polkadot://app.dotversehub30.dot/` 自动拉取 **`/assets/index-XYLUUw-S.js`**（`version: "2.1.3"`），实测 `resolvedDappName: "dotversehub30.dot"`、`account: "5Cogp4Y3uXGZD6XaTpCn1C5fnr2X5AbKtLrvEKM9ASnjUp4u"`、`hasYellowBanner: false`，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误（报告：`reports/desktop-qa-patrol-1795792857456.json`）。

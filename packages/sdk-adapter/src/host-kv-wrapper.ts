@@ -7,10 +7,27 @@ import {
 import type { LocalKvStoreAdapter } from './types.js';
 
 /**
+ * Normalizes a Host product domain into the canonical root `.dot` product ID used for
+ * product account derivation and `createTransaction` signing. Polkadot Desktop `0.1.5+`
+ * reports `app.<domain>` in `getProductContext()`, strips `app.` when deriving the account
+ * subtree, yet forwards `signer.dotNsIdentifier` raw to mobile signers — normalizing here
+ * prevents signing with an unfunded `app.<domain>` account (`Invalid.Payment`).
+ */
+export function toCanonicalProductId(domain: string): string {
+  const lower = domain.trim().toLowerCase().replace(/^app\./, '');
+  return lower.includes('.') ? lower : `${lower}.dot`;
+}
+
+/**
  * Resolves the active `.dot` product domain when running inside Polkadot Desktop
- * or `dev-dot.li` iframe sandbox (`truApi.system.getProductContext()` + `ancestorOrigins`).
+ * or `dev-dot.li` iframe sandbox (`polkadot:` hostname, `truApi.system.getProductContext()`,
+ * and `ancestorOrigins`).
  */
 export async function detectHostProductDomain(): Promise<string | null> {
+  if (typeof window !== 'undefined' && window.location?.protocol === 'polkadot:') {
+    const host = window.location.hostname.trim().toLowerCase();
+    if (host.endsWith('.dot')) return host;
+  }
   if (isInsideContainerSync()) {
     try {
       const truApi = await getTruApi();

@@ -14,7 +14,7 @@ import {
   resolvePeopleChainStanding,
   signMessageViaHostEntropyOrSigner,
 } from './host-individuality.js';
-import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost } from './host-kv-wrapper.js';
+import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost, toCanonicalProductId } from './host-kv-wrapper.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
 import { decryptByosSettingsWithKey, deriveStrictHostByosVaultKey, encryptByosSettingsWithKey } from './byos-vault-crypto.js';
@@ -139,8 +139,9 @@ export class HostSdkAdapter implements PolkadotProductAdapter {
     }
     try {
       const liveDomain = (await detectHostProductDomain()) ?? CANONICAL_HUB_DOMAIN;
-      this.resolvedDappName = liveDomain;
-      const manager = this.ensureSignerManager(liveDomain);
+      const canonicalDomain = toCanonicalProductId(liveDomain);
+      this.resolvedDappName = canonicalDomain;
+      const manager = this.ensureSignerManager(canonicalDomain);
       let connRes = await manager.connect('host');
       if (!connRes.ok || connRes.value.length === 0) {
         const accProv = await getAccountsProvider().catch(() => null);

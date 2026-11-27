@@ -67,7 +67,7 @@ export {
 } from './dotns-binding-service.js';
 
 export { MockHostAdapter } from './mock-host-adapter.js';
-export { detectHostProductDomain } from './host-kv-wrapper.js';
+export { detectHostProductDomain, toCanonicalProductId } from './host-kv-wrapper.js';
 export {
   decodeV1CreateTransactionResponse,
   encodeV1CreateTransactionFrame,

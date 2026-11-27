@@ -378,5 +378,13 @@ describe('@research/sdk-adapter', () => {
       expect(third.ok).toBe(true);
       expect(submittedCallCounts).toEqual([2, 2, 1]);
     });
+
+    it('normalizes app.<domain> to canonical root .dot productId so Desktop 0.1.5 signing matches derived account (v2.1.3)', async () => {
+      const { toCanonicalProductId } = await import('../src/index.js');
+      expect(toCanonicalProductId('app.dotversehub30.dot')).toBe('dotversehub30.dot');
+      expect(toCanonicalProductId('APP.DotVerseHub30.dot')).toBe('dotversehub30.dot');
+      expect(toCanonicalProductId('dotversehub30.dot')).toBe('dotversehub30.dot');
+      expect(toCanonicalProductId('dotversehub30')).toBe('dotversehub30.dot');
+    });
   });
 });
