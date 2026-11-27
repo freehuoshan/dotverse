@@ -157,3 +157,15 @@
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` `contenthash` Block `16253287`（tx `0x931fb3aa0a816b20bf7f097bcf52244fc9ea060095a6fdec65ed6eb58db2054d`）；应用子域 `app.dotversehub30.dot` 原子更新 `contenthash + executable`（tx `0xd7ae3b6919ab66b4c048fcf97bd216b742bfe6bbba8b372ee0ed5eba6886f73e`）。经 `dotns content view` 与 `dotns text view app.dotversehub30.dot executable` 独立回读，主域与子域均为新 CID 且 `{"$v":1,"kind":"app","appVersion":[1,9,3]}`；Web 网关 `https://dotversehub30.dev-dot.li/` 返回 `HTTP 200`。
 - **发布后 Desktop 真机自动拉取巡检（`v1.9.3`）：** 重载 `polkadot://app.dotversehub30.dot/` 后，Desktop 自动拉取最新 **`/assets/index-DrzNw3BS.js`**，`npm run qa:patrol` 四页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误、`0` 网络错误、`FlightRecorder attached: true`（报告：`reports/desktop-qa-patrol-1795704299095.json`）。
 - **后续可选方向：** 1) 如需补完 Phase 2A 最后两项外域真桶证据，可绑定自定义域到 R2 测试桶完成 `V-06` / `V-07`；2) 或直接进入 Phase 2D（本机 Linux 环境联调 `ps-node` `V-08` → `T-09` / `T-10` → `v2.0.0`）。
+
+## 15. 2026-11-27 Phase 2D 完成（`V-08` + `T-09` + `T-10` / `v2.0.0` 候选就绪）
+
+- **真实 `psnode 0.1.0` 二进制联调（`V-08`）：** 在本机 Linux（`rustc 1.93.0`）直接启动 `/data/gitRespo/research/personal-space/target/debug/psnode`（`c6b38e3`，严格遵循 ADR-010 零 Rust 重写），完成 `init` → `serve` → `pair` → `GET /v1/node` → `claim` → 挑战登录 → 小文件与 `150 KiB` 断点分片上传 → 原地覆写 → 公开免鉴权回读与 SHA-256 校验 → 委托检查 → `withdraw` → `logout` 全流程实测，并顺手修复原地覆写 `file_id` 保留与魔数嗅探 `kind` 匹配两处真实协议细节。
+- **`T-09` 存储驱动与协议实现（单文件均 `<= 297` 行）：**
+  - `docs/DATA_SCHEMAS.md`、`packages/shared-types/src/{schemas.ts,guards.ts,dynamic-url-guard.ts,flight-recorder.ts}`：扩展 `StorageDriverType` 支持 `'ps-node'`、新增非敏感 `psNodeSpaceId`、声明 `ps-node` 驱动能力、加固 `FlightRecorder` 脱敏规则。
+  - `packages/sdk-adapter/src/ps-node-signer.ts`（+ `types.ts`/`host-sdk-adapter.ts`/`mock-host-adapter.ts`）：支持 Host 真钱包 `sr25519-substrate-bytes` 与 Dev/Mock `ed25519` 控制器签名。
+  - `packages/storage-drivers/src/{ps-node-protocol.ts,ps-node-client.ts,ps-node-session.ts,ps-node-driver.ts,storage-audit.ts,migration-planner.ts,local-kv-store.ts}`：实现 `PsNodeClient` 与 `PsNodeStorageDriver`（严格 11 字段挑战校验、仅内存 Bearer 会话 + `LocalKvStore` 剥离防护、`4.5s` 离线提示 `VF-19`、委托过期阻断写入但保留读者公开只读软警告 `VF-26`、`ps-node → R2` 迁移预检降级说明）。
+- **`T-10` 折叠 UI 与双语词典：**
+  - `apps/social-hub/src/{services/ps-node-ops.ts,services/content-reader.ts,services/migration-ui-ops.ts,components/PsNodeSetupFields.tsx,components/StorageSetupWizard.tsx,components/StorageSovereigntyCard.tsx,components/MigrationPreflightModal.tsx,i18n/locales/{zh-CN,en}/{errors.ts,storage.ts}}`：将 `ps-node` 完整折叠在「数据与存储主权 → 高级自托管节点」抽屉内，不干扰普通用户 R2/Pinata 95% 默认路径。
+- **验收门禁结果：** `npm run verify:local` **88/88** 全绿（含新增 `v2-phase2d-ps-node.test.ts` 与 `v2-phase2d-ps-node-ui.test.tsx`，覆盖 `VAT-16`/`VAT-17`）、全仓 `<= 300` 行、0 直接 `@parity/product-sdk*` 导入、`@parity/truapi-host@0.29.0` Rust-WASM Host E2E **4/4（6.6s）** 全绿、编译后 `PsNodeStorageDriver` 直连真实 `psnode 0.1.0` 二进制 **4/4** 全绿。
+- **下一步：** 线上 `dotversehub30.dot` 仍运行 `v1.9.3`；待用户确认后即可递增 `appVersion: [2, 0, 0]` 原地发布 `v2.0.0` 并执行 Desktop 真机 `qa:patrol` 验收（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 联调可在用户具备对应域名/服务器时随时补充）。
