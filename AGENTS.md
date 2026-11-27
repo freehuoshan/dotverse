@@ -76,10 +76,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v2.0.0`（已原地发布至 `dotversehub30.dot` 并通过 Desktop 真机巡检）**（V2 Phase 2A–2D `T-01`~`T-10` 全部实现并上线；`V-08` 真实 `psnode 0.1.0` 二进制联调、`T-06` 真链双会话冲突、`V-02` Android 真机原生权限持久化、ADR-006 静态/动态边界对齐均已闭环；详见 `docs/v2-design/IMPLEMENTATION_LOG.md`）。
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeidbaqaka62bmsaq46iecv46mgunemm7enaui3eglnbfe45azzypue`（Bulletin `1823201`，P2P `2050ms`，主域 Asset Hub `16273978`；主域与应用子域独立回读一致，`appVersion: [2,0,0]`，Polkadot Desktop 真机自动拉取 `/assets/index-7QxC3io4.js` `qa:patrol` 0 错全绿；见 `docs/PROGRESS.md` 发布回执）。
+* **当前已验证基线版本：`v2.1.0`（已原地发布至 `dotversehub30.dot` 并通过 Desktop 真机巡检）**（V2 Phase 2A–2D `T-01`~`T-10` 与 `v2.1.0` 跨设备 RFC-0007 真熵加密 BYOS 保险箱、Host 规范入口引导与同账户多空间切换全部实现并上线；详见 `docs/v2-design/IMPLEMENTATION_LOG.md` 与 `docs/PROGRESS.md`）。
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeif2jeapcrvqabegeeqi6lhthun4qjnurpnevf2ip6iqnzgx7l6uve`（Bulletin `1823972`，P2P `225ms`，主域 Asset Hub `16276283`；主域与应用子域独立回读一致，`appVersion: [2,1,0]`，Polkadot Desktop 真机自动拉取 `/assets/index-4MbL0NyB.js` `qa:patrol` 0 错全绿；见 `docs/PROGRESS.md` 发布回执）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-10` 全部上线。本地门禁 **`88/88`**，`0.29.0` Rust-WASM Host E2E **`4/4`**，真实 `psnode 0.1.0` 二进制集成 **`4/4`**，线上 `v2.0.0` Desktop 真机 `qa:patrol` 0 异常/0 报错/0 断网（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 按需补充）。
+  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-10` 与 `v2.1.0` 跨设备存储保险箱全部上线。本地门禁 **`91/91`**，`0.29.0` Rust-WASM Host E2E **`4/4`**，真实 `psnode 0.1.0` 二进制集成 **`4/4`**，线上 `v2.1.0` Desktop 真机 `qa:patrol` 0 异常/0 报错/0 断网（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 按需补充）。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。
