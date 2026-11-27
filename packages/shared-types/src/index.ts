@@ -46,6 +46,11 @@ export type {
 } from './schemas.js';
 
 export {
+  validateEncryptedByosVaultV1,
+  type EncryptedByosVaultV1,
+} from './byos-vault.js';
+
+export {
   ALLOWED_EXTERNAL_GATEWAY_PATTERNS,
   ONCHAIN_TRIAL_BLOB_MAX_BYTES,
   STATEMENT_MAX_BYTES,

@@ -1,4 +1,7 @@
-import { appErr, ok, type AppError, type Result, type SpaceManifestV1 } from '@research/shared-types';
+import {
+  appErr, ok, type AppError, type EncryptedByosVaultV1,
+  type Result, type SpaceManifestV1, type UserByosStorageSettingsV1,
+} from '@research/shared-types';
 import { getAccountsProvider, isInsideContainerSync } from '@parity/product-sdk-host';
 import { DevProvider, SignerManager, type SignerAccount } from '@parity/product-sdk-signer';
 import type { PolkadotClient } from 'polkadot-api';
@@ -14,6 +17,7 @@ import {
 import { buildHostKvWrapper, detectHostProductDomain, navigateViaHost } from './host-kv-wrapper.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
+import { decryptByosSettingsWithKey, deriveStrictHostByosVaultKey, encryptByosSettingsWithKey } from './byos-vault-crypto.js';
 import { resolvePsNodeControllerIdentity, signPsNodeProtocolMessage } from './ps-node-signer.js';
 import { HostReviveClient } from './host-revive-client.js';
 import { HostStatementAdapter } from './host-statement-adapter.js';
@@ -231,6 +235,24 @@ export class HostSdkAdapter implements PolkadotProductAdapter {
       ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
       signerManager: this.signerManager, hostSignerAccount: this.hostSignerAccount,
     });
+  }
+
+  async encryptByosSettingsVault(settings: UserByosStorageSettingsV1): Promise<Result<EncryptedByosVaultV1, AppError>> {
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'Connect account before encrypting vault');
+    const key = await deriveStrictHostByosVaultKey({
+      address: this.activeSession.address, isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
+    });
+    return key.ok ? encryptByosSettingsWithKey(settings, key.value) : key;
+  }
+
+  async decryptByosSettingsVault(vault: EncryptedByosVaultV1): Promise<Result<UserByosStorageSettingsV1, AppError>> {
+    if (!this.activeSession) return appErr('HOST_UNAVAILABLE', 'Connect account before decrypting vault');
+    const key = await deriveStrictHostByosVaultKey({
+      address: this.activeSession.address, isInsideHost: this.isInsideHostContainer(),
+      ...(this.activeSession.isDevFallback !== undefined ? { isDevFallback: this.activeSession.isDevFallback } : {}),
+    });
+    return key.ok ? decryptByosSettingsWithKey(vault, key.value) : key;
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {

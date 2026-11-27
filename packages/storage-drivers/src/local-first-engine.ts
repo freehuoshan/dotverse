@@ -12,6 +12,7 @@ import { migrateSpaceStorage, type StorageMigrationResult } from './byos-migrati
 import { recordKnownManifestSeq } from './manifest-conflict.js';
 import { executePlannedRemoteCleanup, planDeletedItemRemoteCleanup } from './remote-cleanup.js';
 import { canOverwriteUriInPlace, uriBelongsToGateway } from './storage-audit.js';
+import { resolveManifestByosVault } from './vault-sync-helper.js';
 import { AccountScopedLocalRepo, type EditorDraftV1, type LocalBackupBundleV1, type PendingChainSyncStateV1 } from './local-kv-store.js';
 
 export type { EditorDraftV1, LocalBackupBundleV1, PendingChainSyncStateV1 };
@@ -274,8 +275,10 @@ export class LocalFirstSyncEngine {
   ): Promise<Result<PublishSnapshotResult, AppError>> {
     const prevRes = await this.repo.getManifest();
     const prevSeq = prevRes.ok && prevRes.value?.manifestSeq ? prevRes.value.manifestSeq : 0;
+    const { encryptedByosVault: _dropVault, ...cleanUnsigned } = unsignedManifest;
+    const vault = await resolveManifestByosVault(this.adapter, this.repo);
     const enriched: Omit<SpaceManifestV1, 'signature'> = {
-      ...unsignedManifest,
+      ...cleanUnsigned, ...(vault ? { encryptedByosVault: vault } : {}),
       manifestSeq: Math.max(prevSeq + 1, unsignedManifest.manifestSeq ?? 1),
       stateDigest: computeManifestStateDigest(unsignedManifest.items),
     };

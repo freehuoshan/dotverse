@@ -1,4 +1,6 @@
 /** Canonical versioned data schemas (Single Source of Truth aligned with docs/DATA_SCHEMAS.md). */
+import type { EncryptedByosVaultV1 } from './byos-vault.js';
+export type { EncryptedByosVaultV1 };
 export type StorageDriverType = 'arweave' | 'ipfs' | 'r2' | 'gdrive' | 'ps-node';
 export type SpaceTheme = 'serif-light' | 'minimal-dark' | 'forest';
 export type ContentType = 'post' | 'article' | 'video' | 'book_note' | 'book_list' | 'media_post';
@@ -29,11 +31,8 @@ export interface SpaceProfileV1 {
 
 export interface SpaceStorageConfigV1 {
   readonly primaryDriver: StorageDriverType;
-  /** Must match an ExternalRequest whitelisted gateway prefix */
   readonly publicGatewayPrefix: string;
 }
-
-/** Local-only user BYOS credentials stored in account-isolated LocalKvStore (NEVER published on-chain). */
 export interface UserByosStorageSettingsV1 {
   readonly driverType: StorageDriverType;
   readonly mode: 'byos' | 'trial-mirror';
@@ -43,8 +42,8 @@ export interface UserByosStorageSettingsV1 {
   readonly r2AuthMode?: R2AuthMode;
   readonly r2AccessKeyId?: string;
   readonly r2SecretAccessKey?: string;
-  /** Non-secret ps-node SpaceId (`ps1...`) for self-hosted nodes; Bearer token & pairing code MUST NEVER be persisted. */
   readonly psNodeSpaceId?: string;
+  readonly syncVaultAcrossDevices?: boolean;
   readonly updatedAt: number;
 }
 
@@ -95,6 +94,8 @@ export interface SpaceManifestV1 {
   readonly signerPublicKey?: string;
   /** Optional offline second recovery public key (`ed25519:<64hex>`). */
   readonly recoveryPublicKey?: string;
+  /** Optional E2EE cross-device BYOS config vault encrypted strictly via Host RFC-0007 deriveEntropy. */
+  readonly encryptedByosVault?: EncryptedByosVaultV1;
 }
 
 export interface AttachmentRefV1 {

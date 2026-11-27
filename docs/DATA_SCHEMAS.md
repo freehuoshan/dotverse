@@ -126,6 +126,8 @@ export interface SpaceManifestV1 {
   readonly signerPublicKey?: string;
   /** 可选离线第二恢复公钥（`ed25519:<64hex>`） */
   readonly recoveryPublicKey?: string;
+  /** 可选跨设备端到端加密 BYOS 配置保险箱（严格由 Host RFC-0007 deriveEntropy + AES-256-GCM 加密，绝不降级到公开地址派生，绝不含 ps-node Bearer） */
+  readonly encryptedByosVault?: EncryptedByosVaultV1;
 }
 ```
 

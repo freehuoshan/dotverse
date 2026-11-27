@@ -2,10 +2,12 @@ import type {
   AppError,
   CircleMemberKeyRecordV1,
   CircleRecordV1,
+  EncryptedByosVaultV1,
   PersonhoodStandingTag,
   Result,
   SpaceManifestV1,
   SpaceRecordV1,
+  UserByosStorageSettingsV1,
 } from '@research/shared-types';
 
 import type {
@@ -152,6 +154,12 @@ export interface PolkadotProductAdapter {
   signManifestV2?(
     unsigned: Omit<SpaceManifestV1, 'signature'>
   ): Promise<Result<SpaceManifestV1, AppError>>;
+  encryptByosSettingsVault?(
+    settings: UserByosStorageSettingsV1
+  ): Promise<Result<EncryptedByosVaultV1, AppError>>;
+  decryptByosSettingsVault?(
+    vault: EncryptedByosVaultV1
+  ): Promise<Result<UserByosStorageSettingsV1, AppError>>;
   navigateTo(url: string): Promise<Result<void, AppError>>;
   ensureRemoteOrigin?(url: string): Promise<Result<void, AppError>>;
   readonly localKv: LocalKvStoreAdapter;

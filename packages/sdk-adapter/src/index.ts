@@ -90,6 +90,11 @@ export {
   type ManifestVerificationReceipt,
 } from './manifest-crypto.js';
 export {
+  decryptByosSettingsWithKey,
+  deriveStrictHostByosVaultKey,
+  encryptByosSettingsWithKey,
+} from './byos-vault-crypto.js';
+export {
   clearGrantedRemoteOriginsCache,
   ensureRemoteOriginPermission,
   isRemoteOriginSessionGranted,

@@ -4,9 +4,11 @@ import {
   ok,
   type AppError,
   type CircleRecordV1,
+  type EncryptedByosVaultV1,
   type Result,
   type SpaceManifestV1,
   type SpaceRecordV1,
+  type UserByosStorageSettingsV1,
 } from '@research/shared-types';
 import { DevProvider, type SignerAccount } from '@parity/product-sdk-signer';
 import {
@@ -27,6 +29,7 @@ import {
 import { deriveAccountX25519Keypair, deriveRfc0024ProductAlias } from './host-individuality.js';
 import { ensureRemoteOriginPermission } from './host-remote-permission.js';
 import { signManifestV2WithHostOrSeed } from './manifest-crypto.js';
+import { decryptByosSettingsWithKey, encryptByosSettingsWithKey } from './byos-vault-crypto.js';
 import { resolvePsNodeControllerIdentity, signPsNodeProtocolMessage } from './ps-node-signer.js';
 import { buildMockChainAdapter } from './mock-chain-adapter.js';
 import { populateMockEcosystemSeed } from './mock-seed.js';
@@ -58,6 +61,7 @@ export class MockHostAdapter implements PolkadotProductAdapter {
   private readonly channelValues = new Map<string, unknown>();
   private readonly channelSubscribers = new Map<string, Set<(k: string, v: unknown, s: string) => void>>();
   private readonly gossipBus: ReturnType<typeof createCrossTabGossipBus>;
+  private mockVaultKey32: Uint8Array | null = null;
 
   readonly localKv: LocalKvStoreAdapter;
   readonly statementStore: StatementStoreAdapter;
@@ -134,17 +138,12 @@ export class MockHostAdapter implements PolkadotProductAdapter {
 
   async setPersonhoodVerified(verified: boolean): Promise<Result<AccountSession, AppError>> {
     if (!this.currentAccount) return appErr('HOST_UNAVAILABLE', 'Connect account first');
-    this.currentAccount = {
-      ...this.currentAccount,
-      popVerified: verified,
-      popStanding: verified ? 'Member' : 'NotEnrolled',
-    };
+    this.currentAccount = { ...this.currentAccount, popVerified: verified, popStanding: verified ? 'Member' : 'NotEnrolled' };
     return ok(this.currentAccount);
   }
 
   async refreshPersonhoodState(): Promise<Result<AccountSession, AppError>> {
-    if (!this.currentAccount) return appErr('HOST_UNAVAILABLE', 'Connect account first');
-    return ok(this.currentAccount);
+    return this.currentAccount ? ok(this.currentAccount) : appErr('HOST_UNAVAILABLE', 'Connect account first');
   }
 
   async getEncryptionKeyMaterial(): Promise<Result<EncryptionKeyMaterial, AppError>> {
@@ -152,17 +151,12 @@ export class MockHostAdapter implements PolkadotProductAdapter {
     return ok(await deriveAccountX25519Keypair(this.currentAccount.address, false));
   }
 
-  deriveContextAlias(address: string, context: string): string {
-    return deriveRfc0024ProductAlias(address, context);
-  }
-
+  deriveContextAlias(address: string, context: string): string { return deriveRfc0024ProductAlias(address, context); }
   readonly navigatedUrls: string[] = [];
 
   async navigateTo(url: string): Promise<Result<void, AppError>> {
     this.navigatedUrls.push(url);
-    if (typeof window !== 'undefined' && typeof window.open === 'function') {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
+    if (typeof window !== 'undefined' && typeof window.open === 'function') window.open(url, '_blank', 'noopener,noreferrer');
     return ok(undefined);
   }
 
@@ -171,11 +165,8 @@ export class MockHostAdapter implements PolkadotProductAdapter {
     return res.ok ? ok(undefined) : res;
   }
 
-  async signManifestV2(
-    unsigned: Omit<SpaceManifestV1, 'signature'>
-  ): Promise<Result<SpaceManifestV1, AppError>> {
-    const address = this.currentAccount?.address ?? DEFAULT_DEV_ADDRESS;
-    return signManifestV2WithHostOrSeed(unsigned, { address, isInsideHost: false, isDevFallback: true });
+  async signManifestV2(unsigned: Omit<SpaceManifestV1, 'signature'>): Promise<Result<SpaceManifestV1, AppError>> {
+    return signManifestV2WithHostOrSeed(unsigned, { address: this.currentAccount?.address ?? DEFAULT_DEV_ADDRESS, isInsideHost: false, isDevFallback: true });
   }
 
   getPsNodeControllerIdentity() {
@@ -190,6 +181,18 @@ export class MockHostAdapter implements PolkadotProductAdapter {
     return signPsNodeProtocolMessage({
       address: this.currentAccount.address, message, isInsideHost: false, isDevFallback: true,
     });
+  }
+
+  setMockVaultKey32(key32: Uint8Array | null): void { this.mockVaultKey32 = key32; }
+
+  async encryptByosSettingsVault(settings: UserByosStorageSettingsV1): Promise<Result<EncryptedByosVaultV1, AppError>> {
+    if (!this.mockVaultKey32) return appErr('HOST_UNAVAILABLE', 'MockHostAdapter has no vault entropy configured');
+    return encryptByosSettingsWithKey(settings, this.mockVaultKey32);
+  }
+
+  async decryptByosSettingsVault(vault: EncryptedByosVaultV1): Promise<Result<UserByosStorageSettingsV1, AppError>> {
+    if (!this.mockVaultKey32) return appErr('HOST_UNAVAILABLE', 'MockHostAdapter has no vault entropy configured');
+    return decryptByosSettingsWithKey(vault, this.mockVaultKey32);
   }
 
   async signMessage(message: string): Promise<Result<string, AppError>> {
