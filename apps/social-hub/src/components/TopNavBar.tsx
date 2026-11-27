@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { SpaceRecordV1 } from '@research/shared-types';
 import { DEVNET_TEST_ACCOUNTS, type AccountSession } from '@research/sdk-adapter';
 import { LocaleSwitcher, useI18n, type TranslationKey } from '../i18n/index.js';
 
@@ -38,21 +39,14 @@ interface TopNavBarProps {
   readonly onSwitchAccount: (addr: string) => Promise<void>;
   readonly onTogglePoP: () => Promise<void>;
   readonly onRefreshPoP?: () => Promise<void>;
+  readonly ownedSpaces?: readonly SpaceRecordV1[];
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({
-  activeTab,
-  onSelectTab,
-  onQuickWrite,
-  hasActiveSpace,
-  activeDotName,
-  adapterMode,
-  session,
-  onConnectHost,
-  onUseDevAccount,
-  onSwitchAccount,
-  onTogglePoP,
-  onRefreshPoP,
+  activeTab, onSelectTab, onQuickWrite, hasActiveSpace, activeDotName,
+  adapterMode, session, onConnectHost, onUseDevAccount, onSwitchAccount,
+  onTogglePoP, onRefreshPoP, ownedSpaces, onSwitchOwnedSpace,
 }) => {
   const { t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -208,6 +202,28 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                         )}
                       </div>
                     </div>
+
+                    {ownedSpaces && ownedSpaces.length > 1 && onSwitchOwnedSpace && (
+                      <div className="popover-section">
+                        <label className="popover-label">
+                          {t('hero.switchSpaceAria')}
+                          <select
+                            data-testid="nav-owned-space-switcher"
+                            value={activeDotName ?? ownedSpaces[0]!.dotName}
+                            onChange={(e) => {
+                              const rec = ownedSpaces.find((s) => s.dotName === e.target.value);
+                              if (!rec) return;
+                              setMenuOpen(false);
+                              void onSwitchOwnedSpace(rec);
+                            }}
+                          >
+                            {ownedSpaces.map((s) => (
+                              <option key={s.dotName} value={s.dotName}>{s.dotName}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+                    )}
 
                     {session.isDevFallback && (
                       <div className="popover-section">

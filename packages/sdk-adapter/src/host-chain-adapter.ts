@@ -93,19 +93,16 @@ export class HostChainAdapter implements DotnsChainAdapter {
     return ok({ session, signer });
   }
 
-  private drainPendingBlobCalls(): PreparedReviveCallSpec[] {
+  private peekPendingBlobCalls(): { uris: string[]; calls: PreparedReviveCallSpec[] } {
+    const uris: string[] = [];
     const calls: PreparedReviveCallSpec[] = [];
     for (const [uri, jsonPayload] of this.pendingBlobs.entries()) {
-      calls.push({
-        contractAddress: DOTNS_ADDRESSES.spaceRegistry,
-        abi: SPACE_REGISTRY_ABI as unknown as Abi,
-        functionName: 'putContentBlob',
-        args: [computeUriHashHex(uri), jsonPayload],
-      });
+      uris.push(uri);
+      calls.push({ contractAddress: DOTNS_ADDRESSES.spaceRegistry, abi: SPACE_REGISTRY_ABI as unknown as Abi, functionName: 'putContentBlob', args: [computeUriHashHex(uri), jsonPayload] });
     }
-    this.pendingBlobs.clear();
-    return calls;
+    return { uris, calls };
   }
+  private clearPendingBlobs(uris: readonly string[]): void { for (const u of uris) this.pendingBlobs.delete(u); }
 
   async putContentBlob(uri: string, jsonPayload: string): Promise<Result<void, AppError>> {
     this.pendingBlobs.set(uri.trim(), jsonPayload);
@@ -184,8 +181,9 @@ export class HostChainAdapter implements DotnsChainAdapter {
     if (existing.ok && existing.value && existing.value.owner !== params.ownerAddress) {
       return appErr('CONTRACT_CALL_FAILED', `子域名 "${fullDotName}" 已被其他链上账户占用，请更换空间门牌号`);
     }
+    const pending = this.peekPendingBlobCalls();
     const calls: PreparedReviveCallSpec[] = [
-      ...this.drainPendingBlobCalls(),
+      ...pending.calls,
       {
         contractAddress: DOTNS_ADDRESSES.spaceRegistry,
         abi: SPACE_REGISTRY_ABI as unknown as Abi,
@@ -195,6 +193,7 @@ export class HostChainAdapter implements DotnsChainAdapter {
     ];
     const txRes = await this.revive.submitBatchedCalls(calls, sRes.value.session.address, sRes.value.signer);
     if (!txRes.ok) return txRes;
+    this.clearPendingBlobs(pending.uris);
     return ok({
       owner: params.ownerAddress,
       dotNode: subNodeRes.value,
@@ -209,8 +208,9 @@ export class HostChainAdapter implements DotnsChainAdapter {
   async updateSpacePointer(params: UpdateSpacePointerParams): Promise<Result<SpaceRecordV1, AppError>> {
     const sRes = await this.requireSigner();
     if (!sRes.ok) return sRes;
+    const pending = this.peekPendingBlobCalls();
     const calls: PreparedReviveCallSpec[] = [
-      ...this.drainPendingBlobCalls(),
+      ...pending.calls,
       {
         contractAddress: DOTNS_ADDRESSES.spaceRegistry,
         abi: SPACE_REGISTRY_ABI as unknown as Abi,
@@ -220,6 +220,7 @@ export class HostChainAdapter implements DotnsChainAdapter {
     ];
     const txRes = await this.revive.submitBatchedCalls(calls, sRes.value.session.address, sRes.value.signer);
     if (!txRes.ok) return txRes;
+    this.clearPendingBlobs(pending.uris);
     return ok({
       owner: sRes.value.session.address,
       dotNode: params.dotNode,
@@ -236,10 +237,11 @@ export class HostChainAdapter implements DotnsChainAdapter {
   ): Promise<Result<SpaceRecordV1, AppError>> {
     const sRes = await this.requireSigner();
     if (!sRes.ok) return sRes;
-    const blobCalls = this.drainPendingBlobCalls();
-    if (blobCalls.length > 0) {
-      const bRes = await this.revive.submitBatchedCalls(blobCalls, sRes.value.session.address, sRes.value.signer);
+    const pending = this.peekPendingBlobCalls();
+    if (pending.calls.length > 0) {
+      const bRes = await this.revive.submitBatchedCalls(pending.calls, sRes.value.session.address, sRes.value.signer);
       if (!bRes.ok) return bRes;
+      this.clearPendingBlobs(pending.uris);
     }
     return executeStandaloneDotSetup(this.revive, sRes.value.session.address, sRes.value.signer, sRes.value.session.popVerified, params);
   }

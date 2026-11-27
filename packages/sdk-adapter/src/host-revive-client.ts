@@ -10,7 +10,7 @@ import type { PolkadotClient, TypedApi } from 'polkadot-api';
 import { decodeFunctionResult, encodeFunctionData, type Abi } from 'viem';
 import { ensureDevnetAccountFunded } from './devnet-faucet.js';
 import { bytesToHex, hexToBytes } from './dotns-utils.js';
-import { clearLastHostSigningError, getLastHostSigningError } from './truapi-v1-compat.js';
+import { clearLastHostSigningError, getLastHostSigningError, getLastHostSigningTrace } from './truapi-v1-compat.js';
 
 export type AssetHubTypedApi = TypedApi<typeof devnet_asset_hub>;
 
@@ -30,6 +30,7 @@ export interface PreparedReviveCallSpec {
  */
 export class HostReviveClient {
   private readonly injectedClient: PolkadotClient | undefined;
+  private rawClient: PolkadotClient | null = null;
   private apiPromise: Promise<AssetHubTypedApi> | null = null;
   private readonly mappedCache = new Set<string>();
 
@@ -42,24 +43,18 @@ export class HostReviveClient {
       if (!this.apiPromise) {
         this.apiPromise = (async () => {
           if (this.injectedClient) {
+            this.rawClient = this.injectedClient;
             return this.injectedClient.getTypedApi(devnet_asset_hub);
           }
-          const chainClient = await createChainClient({
-            chains: { assetHub: devnet_asset_hub },
-          });
+          const chainClient = await createChainClient({ chains: { assetHub: devnet_asset_hub } });
+          this.rawClient = chainClient.raw.assetHub;
           return chainClient.assetHub;
         })();
       }
       return ok(await this.apiPromise);
     } catch (cause) {
       this.apiPromise = null;
-      return appErr(
-        'HOST_UNAVAILABLE',
-        `Unable to connect to Polkadot Asset Hub via Host provider: ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`,
-        cause
-      );
+      return appErr('HOST_UNAVAILABLE', `Unable to connect to Polkadot Asset Hub via Host provider: ${cause instanceof Error ? cause.message : String(cause)}`, cause);
     }
   }
 
@@ -238,13 +233,20 @@ export class HostReviveClient {
       clearLastHostSigningError();
       const preAcc = await api.query.System.Account.getValue(callerSs58, { at: 'best' }).catch(() => null);
       const preNonce = preAcc?.nonce ?? null;
-      let broadcasted = false;
+      let txStage: 'awaiting-signature' | 'signed-validating' | 'broadcasting' | 'in-block' = 'awaiting-signature';
+      let directKickSent = false;
       let stopPoll = false;
 
       const nonceWatcher: Promise<Result<TxResult, AppError>> = new Promise((resolve) => {
         const tick = async () => {
           if (stopPoll) return;
-          if (broadcasted && preNonce !== null) {
+          const tr = getLastHostSigningTrace();
+          const signed = txStage !== 'awaiting-signature' || tr.resolvedAt !== null;
+          if (!directKickSent && tr.txHex && tr.resolvedAt && txStage !== 'broadcasting' && txStage !== 'in-block' && Date.now() - tr.resolvedAt > 10_000) {
+            directKickSent = true;
+            void this.rawClient?._request('transaction_v1_broadcast', [tr.txHex]).catch(() => null);
+          }
+          if (signed && preNonce !== null) {
             const cur = await api.query.System.Account.getValue(callerSs58, { at: 'best' }).catch(() => null);
             if (cur && cur.nonce > preNonce) {
               stopPoll = true;
@@ -259,19 +261,21 @@ export class HostReviveClient {
 
       const watchPromise: Promise<Result<TxResult, AppError>> = submitAndWatch(outerTx, signer, {
         waitFor: 'best-block',
-        timeoutMs: 65_000,
-        onStatus: (st) => { if (st === 'broadcasting' || st === 'in-block') broadcasted = true; },
+        timeoutMs: 150_000,
+        onStatus: (st) => {
+          if (st === 'signing') txStage = 'signed-validating';
+          else if (st === 'broadcasting') txStage = 'broadcasting';
+          else if (st === 'in-block') txStage = 'in-block';
+        },
       }).then((r) => {
         stopPoll = true;
         if (r.ok) return ok(r.value);
         const hostDetail = getLastHostSigningError();
-        const detailMsg = hostDetail ? `${r.error.message} [${hostDetail}]` : r.error.message;
+        const trace = getLastHostSigningTrace();
+        const stageTag = `[stage=${txStage}, mode=${trace.mode}, signed=${trace.resolvedAt !== null}]`;
+        const detailMsg = `${r.error.message} ${stageTag}${hostDetail ? ` [${hostDetail}]` : ''}`;
         if (/noAllowance|SSO statement submit failed/i.test(detailMsg)) {
-          return appErr(
-            'HOST_UNAVAILABLE',
-            `Polkadot Desktop 与手机 App 的 SSO 签名通道配额已失效 (noAllowance)。请在 Desktop 退出登录、确认电脑端与手机端均为最新 Dev 版本后重新扫码配对。原始错误：${detailMsg}`,
-            r.error
-          );
+          return appErr('HOST_UNAVAILABLE', `Polkadot Desktop 与手机 App 的 SSO 签名通道配额已失效 (noAllowance)。请退出登录并重新扫码配对。原始错误：${detailMsg}`, r.error);
         }
         const isReject = /reject|cancel|denied/i.test(detailMsg);
         return appErr(isReject ? 'SIGNATURE_REJECTED' : 'CONTRACT_CALL_FAILED', detailMsg, r.error);

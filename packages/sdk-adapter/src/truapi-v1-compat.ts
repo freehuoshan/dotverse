@@ -86,13 +86,22 @@ const CreateTxResultV21Codec = S.Result(
 let v1Counter = 0;
 let latchedMode: LatchedMode = 'v2';
 let lastHostSigningError: string | null = null;
+let lastSignedAt: number | null = null;
+let lastSignedTxHex: `0x${string}` | null = null;
 
-export function getLastHostSigningError(): string | null {
-  return lastHostSigningError;
+export function getLastHostSigningError(): string | null { return lastHostSigningError; }
+export function getLastHostSigningTrace() {
+  return { mode: latchedMode, resolvedAt: lastSignedAt, txHex: lastSignedTxHex };
 }
-
 export function clearLastHostSigningError(): void {
   lastHostSigningError = null;
+  lastSignedAt = null;
+  lastSignedTxHex = null;
+}
+function recordSignedTx(txHex: `0x${string}`): `0x${string}` {
+  lastSignedAt = Date.now();
+  lastSignedTxHex = txHex;
+  return txHex;
 }
 
 export function encodeV1CreateTransactionFrame(
@@ -249,7 +258,7 @@ export function createDualVersionHostSigner(
             },
             contacts: [],
           });
-          if (v2Res.isOk()) return v2Res.value.transaction as `0x${string}`;
+          if (v2Res.isOk()) return recordSignedTx(v2Res.value.transaction as `0x${string}`);
           const errStr =
             v2Res.error instanceof Error ? v2Res.error.message : JSON.stringify(v2Res.error);
           if (!isCodecMismatch(errStr)) {
@@ -261,14 +270,14 @@ export function createDualVersionHostSigner(
       }
       if (latchedMode === 'v1-contacts') {
         try {
-          return await sendRawV1OverHostPort(dotNsIdentifier, request, 'v1-contacts');
+          return recordSignedTx(await sendRawV1OverHostPort(dotNsIdentifier, request, 'v1-contacts'));
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (!isCodecMismatch(msg)) throw err;
           latchedMode = 'v1-legacy';
         }
       }
-      return sendRawV1OverHostPort(dotNsIdentifier, request, 'v1-legacy');
+      return recordSignedTx(await sendRawV1OverHostPort(dotNsIdentifier, request, 'v1-legacy'));
     },
     fallbackSignBytes,
     0

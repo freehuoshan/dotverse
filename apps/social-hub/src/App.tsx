@@ -209,18 +209,13 @@ const AppInner: React.FC = () => {
   return (
     <div className="app-shell">
       <TopNavBar
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        activeTab={activeTab} onSelectTab={setActiveTab}
         onQuickWrite={() => { setEditingEntry(null); void controller.syncEngine.clearEditorDraft('article'); setActiveTab('write'); }}
-        hasActiveSpace={Boolean(activeManifest)}
-        activeDotName={activeManifest?.dotName ?? null}
-        adapterMode={controller.adapter.mode}
-        session={session}
-        onConnectHost={initHostWalletSession}
-        onUseDevAccount={handleUseDevAccount}
-        onSwitchAccount={handleSwitchAccount}
-        onTogglePoP={handleTogglePoP}
-        onRefreshPoP={handleRefreshPoP}
+        hasActiveSpace={Boolean(activeManifest)} activeDotName={activeManifest?.dotName ?? null}
+        adapterMode={controller.adapter.mode} session={session}
+        onConnectHost={initHostWalletSession} onUseDevAccount={handleUseDevAccount}
+        onSwitchAccount={handleSwitchAccount} onTogglePoP={handleTogglePoP} onRefreshPoP={handleRefreshPoP}
+        ownedSpaces={ownedSpaces} onSwitchOwnedSpace={handleSwitchOwnedSpace}
       />
 
       <main className="page-container">

@@ -339,5 +339,44 @@ describe('@research/sdk-adapter', () => {
       expect(circlesRes.ok).toBe(true);
       if (circlesRes.ok) expect(circlesRes.value).toHaveLength(55);
     });
+
+    it('preserves pendingBlobs when submitBatchedCalls fails and clears them only after success', async () => {
+      const { HostChainAdapter } = await import('../src/host-chain-adapter.js');
+      const { appErr, ok } = await import('@research/shared-types');
+      let attempt = 0;
+      const submittedCallCounts: number[] = [];
+      const fakeRevive = {
+        submitBatchedCalls: async (calls: readonly unknown[]) => {
+          attempt += 1;
+          submittedCallCounts.push(calls.length);
+          if (attempt === 1) return appErr('CONTRACT_CALL_FAILED', 'Transaction timed out');
+          return ok({ txHash: '0x1234', ok: true, block: { hash: '0x', number: 1, index: 0 }, events: [] });
+        },
+      };
+      const chain = new HostChainAdapter(fakeRevive as never, {
+        getSession: () => ({
+          address: '5Cogp4Y3uXGZD6XaTpCn1C5fnr2X5AbKtLrvEKM9ASnjUp4u',
+          displayName: 'Jon', popVerified: true, contextAlias: '0x00', x25519PublicKeyHex: '00'.repeat(32),
+        }),
+        getTxSigner: async () => ({} as never),
+      });
+      await chain.putContentBlob('https://pub-demo.r2.dev/a.json', '{"hello":1}');
+      const first = await chain.updateSpacePointer({
+        dotNode: `0x${'11'.repeat(32)}`, dotName: 'jon2343.dotversehub30.dot',
+        manifestUri: 'https://pub-demo.r2.dev/a.json', interestsBloom: `0x${'00'.repeat(32)}`,
+      });
+      expect(first.ok).toBe(false);
+      const second = await chain.updateSpacePointer({
+        dotNode: `0x${'11'.repeat(32)}`, dotName: 'jon2343.dotversehub30.dot',
+        manifestUri: 'https://pub-demo.r2.dev/a.json', interestsBloom: `0x${'00'.repeat(32)}`,
+      });
+      expect(second.ok).toBe(true);
+      const third = await chain.updateSpacePointer({
+        dotNode: `0x${'11'.repeat(32)}`, dotName: 'jon2343.dotversehub30.dot',
+        manifestUri: 'https://pub-demo.r2.dev/a.json', interestsBloom: `0x${'00'.repeat(32)}`,
+      });
+      expect(third.ok).toBe(true);
+      expect(submittedCallCounts).toEqual([2, 2, 1]);
+    });
   });
 });
