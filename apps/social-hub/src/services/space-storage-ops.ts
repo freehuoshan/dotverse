@@ -34,7 +34,7 @@ import {
   markManifestSyncedOnChain,
   recordPendingManifestChange,
 } from './pending-chain-sync.js';
-import { listOwnedSpacesOnChain, tryAutoRestoreByosVault } from './multi-space-ops.js';
+import { listOwnedSpacesOnChain, reconcileLocalWithOnChainSpace, tryAutoRestoreByosVault } from './multi-space-ops.js';
 import { validateByosCompleteness } from './migration-ui-ops.js';
 
 export interface SyncedAccountContext {
@@ -85,12 +85,10 @@ export async function syncAccountSpaceContext(
     listOwnedSpacesOnChain(adapter),
   ]);
   if (localRes.ok && localRes.value) {
-    const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: localRes.value, currentByos: byos });
-    return {
-      manifest: localRes.value, byos: vaultRes.byos, driver: vaultRes.driver, restoredFromChain: false,
-      vaultRestoredFromManifest: vaultRes.restored, ownedSpaces,
-      chainManifestUri: pendingSync.lastSyncedManifestUri, pendingSync,
-    };
+    const rec = await reconcileLocalWithOnChainSpace({
+      adapter, syncEngine, localManifest: localRes.value, ownedSpaces, currentByos: byos, pendingSync,
+    });
+    return { ...rec, ownedSpaces };
   }
 
   const owned = ownedSpaces[0];

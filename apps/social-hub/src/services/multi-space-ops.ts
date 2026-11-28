@@ -156,3 +156,93 @@ export async function switchActiveOwnedSpace(
     vaultRestoredFromManifest: vaultRes.restored,
   });
 }
+
+/**
+ * Reconciles an already-initialized device's local manifest with the latest on-chain SpaceRegistry
+ * pointer for the same `.dot` space. When another device pushed a newer `manifestUri` (e.g. after
+ * configuring R2 + encrypted BYOS vault on macOS), fast-forwards clean local state and auto-decrypts
+ * the BYOS vault even if this device already had an older local manifest cached (v2.1.4).
+ */
+export async function reconcileLocalWithOnChainSpace(params: {
+  readonly adapter: PolkadotProductAdapter;
+  readonly syncEngine: LocalFirstSyncEngine;
+  readonly localManifest: SpaceManifestV1;
+  readonly ownedSpaces: readonly SpaceRecordV1[];
+  readonly currentByos: UserByosStorageSettingsV1 | null;
+  readonly pendingSync: PendingChainSyncStateV1;
+}): Promise<{
+  readonly manifest: SpaceManifestV1;
+  readonly byos: UserByosStorageSettingsV1 | null;
+  readonly driver: ExternalContentStorageDriver;
+  readonly restoredFromChain: boolean;
+  readonly vaultRestoredFromManifest: boolean;
+  readonly chainManifestUri: string | null;
+  readonly pendingSync: PendingChainSyncStateV1;
+}> {
+  const { adapter, syncEngine, localManifest, ownedSpaces, currentByos, pendingSync } = params;
+  const matched = ownedSpaces.find(
+    (s) => s.dotName.trim().toLowerCase() === localManifest.dotName.trim().toLowerCase()
+  );
+  const chainUri = matched?.manifestUri ?? pendingSync.lastSyncedManifestUri;
+  const needsRemoteCheck = Boolean(
+    matched?.manifestUri &&
+      (matched.manifestUri !== pendingSync.lastSyncedManifestUri ||
+        (currentByos?.mode !== 'byos' && !localManifest.encryptedByosVault))
+  );
+
+  if (needsRemoteCheck && matched) {
+    const reader = createDriverByType('arweave', adapter);
+    const remoteRes = await reader.getJson<unknown>(matched.manifestUri, undefined, { fresh: true });
+    if (remoteRes.ok) {
+      const valid = validateSpaceManifestV1(remoteRes.value);
+      if (valid.ok && valid.value.dotName.toLowerCase() === localManifest.dotName.toLowerCase()) {
+        const remote = valid.value;
+        const localSeq = localManifest.manifestSeq ?? 0;
+        const remoteSeq = remote.manifestSeq ?? 0;
+        const remoteHasVault = Boolean(remote.encryptedByosVault);
+        const shouldFastForward =
+          pendingSync.pendingCount === 0 &&
+          (remoteSeq > localSeq ||
+            (remoteSeq === localSeq &&
+              (remote.updatedAt > localManifest.updatedAt ||
+                (remoteHasVault && !localManifest.encryptedByosVault))));
+        if (shouldFastForward) {
+          await syncEngine.hydrateLocalManifest(remote);
+          const syncedState = await markManifestSyncedOnChain(syncEngine, matched.manifestUri);
+          const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: remote, currentByos });
+          return {
+            manifest: remote,
+            byos: vaultRes.byos,
+            driver: vaultRes.driver,
+            restoredFromChain: true,
+            vaultRestoredFromManifest: vaultRes.restored,
+            chainManifestUri: matched.manifestUri,
+            pendingSync: syncedState,
+          };
+        }
+        const vaultSource = remoteHasVault && currentByos?.mode !== 'byos' ? remote : localManifest;
+        const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: vaultSource, currentByos });
+        return {
+          manifest: localManifest,
+          byos: vaultRes.byos,
+          driver: vaultRes.driver,
+          restoredFromChain: false,
+          vaultRestoredFromManifest: vaultRes.restored,
+          chainManifestUri: matched.manifestUri,
+          pendingSync,
+        };
+      }
+    }
+  }
+
+  const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: localManifest, currentByos });
+  return {
+    manifest: localManifest,
+    byos: vaultRes.byos,
+    driver: vaultRes.driver,
+    restoredFromChain: false,
+    vaultRestoredFromManifest: vaultRes.restored,
+    chainManifestUri: chainUri,
+    pendingSync,
+  };
+}

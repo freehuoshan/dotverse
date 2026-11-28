@@ -18,6 +18,7 @@ import {
   recordPendingManifestChange,
   type ManifestConflictState,
 } from './pending-chain-sync.js';
+import { tryAutoRestoreByosVault } from './multi-space-ops.js';
 export type { ManifestConflictState } from './pending-chain-sync.js';
 
 export type ConflictResolutionStrategy = 'merge' | 'force-local';
@@ -42,6 +43,7 @@ export async function probeWorkspaceRemoteConflict(
 
 /** Resolves a detected multi-device manifest conflict by merging both devices' items or forcing local overwrite. */
 export async function resolveWorkspaceRemoteConflict(
+  adapter: PolkadotProductAdapter,
   syncEngine: LocalFirstSyncEngine,
   strategy: ConflictResolutionStrategy,
   { remoteManifest, remoteManifestUri }: Pick<ManifestConflictState, 'remoteManifest' | 'remoteManifestUri'>
@@ -55,9 +57,25 @@ export async function resolveWorkspaceRemoteConflict(
     if (local.dotName.toLowerCase() !== remoteManifest.dotName.toLowerCase()) {
       return appErr('INVALID_SCHEMA', 'Remote manifest belongs to a different space');
     }
+    // Before uploading a merged manifest, decrypt & activate any remote BYOS vault if this device is still in trial mode.
+    if (strategy === 'merge' && remoteManifest.encryptedByosVault) {
+      const byosRes = await syncEngine.loadByosSettings();
+      await tryAutoRestoreByosVault({
+        adapter,
+        syncEngine,
+        manifest: remoteManifest,
+        currentByos: byosRes.ok ? byosRes.value : null,
+      });
+    }
+    const activeDriver = syncEngine.getStorageDriver();
     const { signature: _sig, ...localUnsigned } = local;
     const nextUnsigned: Omit<SpaceManifestV1, 'signature'> = strategy === 'merge'
-      ? mergeConflictingManifests(local, remoteManifest)
+      ? {
+          ...mergeConflictingManifests(local, remoteManifest),
+          ...(activeDriver.isByosLive
+            ? { storageConfig: { primaryDriver: activeDriver.driverType, publicGatewayPrefix: activeDriver.gatewayPrefix } }
+            : {}),
+        }
       : {
           ...localUnsigned,
           manifestSeq: Math.max(local.manifestSeq ?? 0, remoteManifest.manifestSeq ?? 0) + 1,

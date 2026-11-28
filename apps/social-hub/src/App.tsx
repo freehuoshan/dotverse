@@ -95,6 +95,7 @@ const AppInner: React.FC = () => {
       return;
     }
     setManifestConflict(null);
+    setByosSettings(controller.getActiveByosSettings());
     handleSpaceUpdated(res.value.manifest);
   };
 

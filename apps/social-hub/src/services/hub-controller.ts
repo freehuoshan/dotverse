@@ -67,7 +67,7 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
-    installGlobalDiagnosticsHandle('2.1.3');
+    installGlobalDiagnosticsHandle('2.1.4');
     registerDiagnosticsContextProvider(() => ({
       adapterMode: this.adapter.mode,
       account: this.adapter.getCurrentAccount()?.address ?? null,
@@ -223,7 +223,15 @@ export class SocialHubController {
     return probeWorkspaceRemoteConflict(this.adapter, this.syncEngine, preferredRemoteUri);
   }
   resolveRemoteManifestConflict(strategy: ConflictResolutionStrategy, conflict: Pick<ManifestConflictState, 'remoteManifest' | 'remoteManifestUri'>): Promise<Result<PublishSnapshotResult, AppError>> {
-    return hubDiagnostics.traceResult('manifest.resolveConflict', () => resolveWorkspaceRemoteConflict(this.syncEngine, strategy, conflict), { strategy });
+    return hubDiagnostics.traceResult('manifest.resolveConflict', async () => {
+      const res = await resolveWorkspaceRemoteConflict(this.adapter, this.syncEngine, strategy, conflict);
+      if (res.ok) {
+        const byosRes = await this.syncEngine.loadByosSettings();
+        this.activeByos = byosRes.ok ? byosRes.value : this.activeByos;
+        this.activeDriver = this.syncEngine.getStorageDriver();
+      }
+      return res;
+    }, { strategy });
   }
 
   async deleteItemAndSyncChain(itemId: string): Promise<Result<PublishSnapshotResult, AppError>> {

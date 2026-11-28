@@ -162,8 +162,14 @@ export function mergeConflictingManifests(
   const mergedItems = Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
   const nextSeq = Math.max(local.manifestSeq ?? 0, remote.manifestSeq ?? 0) + 1;
   const { signature: _sig, ...rest } = local;
+  const localIsDemo = local.storageConfig.publicGatewayPrefix.includes('pub-demo.r2.dev');
+  const remoteIsReal = !remote.storageConfig.publicGatewayPrefix.includes('pub-demo.r2.dev');
+  const preferredStorageConfig = localIsDemo && remoteIsReal ? remote.storageConfig : local.storageConfig;
+  const preferredVault = local.encryptedByosVault ?? remote.encryptedByosVault;
   return {
     ...rest,
+    storageConfig: preferredStorageConfig,
+    ...(preferredVault ? { encryptedByosVault: preferredVault } : {}),
     items: mergedItems,
     manifestSeq: nextSeq,
     updatedAt: Math.max(Date.now(), local.updatedAt, remote.updatedAt),

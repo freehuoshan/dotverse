@@ -239,4 +239,88 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
     };
     expect(validateByosCompleteness(completeR2).ok).toBe(true);
   });
+
+  it('fast-forwards an already-initialized Device B from chain when Device A pushes a newer R2 vault manifest, and preserves vault during conflict merge (v2.1.4)', async () => {
+    const sharedWalletEntropy = randomBytes(32);
+
+    // 1. Both Device A and Device B start with an older local manifest (trial mode, no BYOS vault)
+    const deviceA = new MockHostAdapter(false);
+    deviceA.setMockVaultKey32(sharedWalletEntropy);
+    await deviceA.connectAccount();
+    const ctrlA = new SocialHubController(deviceA);
+    const initA = await ctrlA.bindSubnameAndActivateSpace({
+      subLabel: 'jon2343',
+      driverType: 'r2',
+      profile: { displayName: 'Jon', bio: 'Initial', theme: 'serif-light', interests: ['polkadot'] },
+    });
+    expect(initA.ok).toBe(true);
+    if (!initA.ok) return;
+
+    const deviceB = new MockHostAdapter(false);
+    deviceB.setMockVaultKey32(sharedWalletEntropy);
+    await deviceB.connectAccount();
+    const ctrlB = new SocialHubController(deviceB);
+    await ctrlB.syncEngine.hydrateLocalManifest(initA.value.snapshot.manifest);
+    const seedRec = initA.value.record;
+    const initBlob = await deviceA.chain.getContentBlob(seedRec.manifestUri);
+    if (initBlob.ok && initBlob.value) await deviceB.chain.putContentBlob(seedRec.manifestUri, initBlob.value);
+    await deviceB.chain.registerSubname({
+      parentDomain: 'yourapp.dot',
+      label: 'jon2343',
+      ownerAddress: seedRec.owner,
+      initialManifestUri: seedRec.manifestUri,
+      interestsBloom: seedRec.interestsBloom,
+    });
+
+    // 2. Device A (macOS) saves real R2 S3 config + refreshes manifest with encryptedByosVault + syncs on-chain
+    const r2Settings: UserByosStorageSettingsV1 = {
+      driverType: 'r2',
+      mode: 'byos',
+      r2AuthMode: 's3',
+      publicGatewayPrefix: 'https://pub-83c64692e285413496f22ba45846a744.r2.dev/',
+      uploadEndpoint: 'https://7bf6e56f7f27e12bba63c84e918b105b.r2.cloudflarestorage.com/dotverse-jon2343',
+      r2AccessKeyId: 'AKIA_MAC_KEY',
+      r2SecretAccessKey: 'SECRET_MAC_KEY',
+      syncVaultAcrossDevices: true,
+      updatedAt: Date.now() + 1000,
+    };
+    await ctrlA.syncEngine.saveByosSettings(r2Settings);
+    const updatedA = await ctrlA.syncEngine.initOrUpdateSpaceManifest({
+      dotName: 'jon2343.yourapp.dot',
+      profile: initA.value.snapshot.manifest.profile,
+      storageConfig: { primaryDriver: 'r2', publicGatewayPrefix: r2Settings.publicGatewayPrefix },
+    });
+    expect(updatedA.ok).toBe(true);
+    if (!updatedA.ok) return;
+    expect(updatedA.value.manifest.encryptedByosVault).toBeDefined();
+
+    // Propagate Device A's new on-chain pointer & manifest blob to Device B's chain view
+    const blobA2 = await deviceA.chain.getContentBlob(updatedA.value.manifestUri);
+    if (blobA2.ok && blobA2.value) await deviceB.chain.putContentBlob(updatedA.value.manifestUri, blobA2.value);
+    await deviceB.chain.updateSpacePointer({
+      dotNode: seedRec.dotNode,
+      dotName: seedRec.dotName,
+      manifestUri: updatedA.value.manifestUri,
+      interestsBloom: seedRec.interestsBloom,
+    });
+
+    // 3. Device B (Linux, ALREADY initialized with stale local manifest & localByos=null!) reloads -> MUST auto-fast-forward & decrypt R2 vault!
+    const syncedB = await ctrlB.syncAccountContext();
+    expect(syncedB.restoredFromChain).toBe(true);
+    expect(syncedB.vaultRestoredFromManifest).toBe(true);
+    expect(syncedB.byos?.publicGatewayPrefix).toBe(r2Settings.publicGatewayPrefix);
+    expect(syncedB.byos?.r2AccessKeyId).toBe('AKIA_MAC_KEY');
+    expect(syncedB.byos?.r2SecretAccessKey).toBe('SECRET_MAC_KEY');
+
+    // 4. Verify conflict merge on a trial-mode device also restores remote BYOS vault instead of dropping it
+    const deviceC = new MockHostAdapter(false);
+    deviceC.setMockVaultKey32(sharedWalletEntropy);
+    await deviceC.connectAccount();
+    const ctrlC = new SocialHubController(deviceC);
+    await ctrlC.syncEngine.hydrateLocalManifest(initA.value.snapshot.manifest);
+    const { mergeConflictingManifests } = await import('@research/storage-drivers');
+    const merged = mergeConflictingManifests(initA.value.snapshot.manifest, updatedA.value.manifest);
+    expect(merged.storageConfig.publicGatewayPrefix).toBe(r2Settings.publicGatewayPrefix);
+    expect(merged.encryptedByosVault).toBeDefined();
+  });
 });

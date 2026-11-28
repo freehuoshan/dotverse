@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** **`v2.1.3` 已原地发布至线上 `dotversehub30.dot` 并通过 Polkadot Desktop `0.1.5` 真机自动拉取巡检**（修复 Polkadot Desktop `0.1.5` 下 `getProductContext()` 返回 `app.dotversehub30.dot` 导致手机用无余额 `app.dotversehub30.dot` 账户签名触发 `Invalid.Payment` 的缺陷，同时修正 `polkadot://app.dotversehub30.dot/` 域名检测避免误显规范入口提示条）。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** **`v2.1.4` 已原地发布至线上 `dotversehub30.dot` 并通过 macOS + Linux + Android 三端实机跨设备 R2 加密保险箱联调**（修复已有本地缓存设备刷新时不比对链上新 `manifestUri` 导致未自动拉取他端加密保险箱、以及冲突 `Merge` 未先解密远端保险箱导致被 `pub-demo.r2.dev` 覆写抹除的缺陷）。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v2.1.3`, `appVersion: [2, 1, 3]`):** `bafybeiazs4wa62hpft6jfr67vummt2ywoah4n6slu7a355ginopx4g42dq`（Bulletin Block `1830893`，P2P `193ms`；主域 DotNS @ Asset Hub Block `16296954`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,3]`；Polkadot Desktop `0.1.5` 真机自动拉取 `/assets/index-XYLUUw-S.js`，实测 `dappName="dotversehub30.dot"`，`qa:patrol` 0 异常/0 控制台错误全绿；详见下文第 19 节发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v2.1.4`, `appVersion: [2, 1, 4]`):** `bafybeif6aitbkzfuwishlg5ejmitvngmzvbpnnzzek5abjeashfzl64f4u`（Bulletin Block `1838549`，P2P `185ms`；主域 DotNS @ Asset Hub Block `16322565`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,4]`；macOS 与 Linux Desktop `0.1.5` 双端实机自动拉取 `/assets/index-CPTBtY50.js` 并实测跨设备自动解密恢复真实 R2 S3 配置，`qa:patrol` 0 异常/0 控制台错误全绿；详见下文第 20 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -221,3 +221,18 @@
   - **Bulletin Chain：** Root CID `bafybeiazs4wa62hpft6jfr67vummt2ywoah4n6slu7a355ginopx4g42dq`，Block `1830893`（tx `0xa80fa552ba1b642cbfbf71a3f0de44989ad98eaa096000b495c2646049e8a7e7`），**P2P retrieval `✓ (193ms)`**。
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16296954`（tx `0x5bcc910b17392ecf3eb3c361bd1ee5fae2ffb12c71766801ec68584483a070cc`）；`app.dotversehub30.dot` 原子更新 tx `0x3161a1ee419a8040e3d0e2072ad494b311180baa603aaddf23d60af0fe5ce31b`；`dotns` 独立回读双域 CID 一致且 `executable.appVersion=[2,1,3]`，Web 网关 `HTTP/2 200`。
   - **Polkadot Desktop `0.1.5` 真机自动拉取巡检（`v2.1.3`）：** 重开 `polkadot://app.dotversehub30.dot/` 自动拉取 **`/assets/index-XYLUUw-S.js`**（`version: "2.1.3"`），实测 `resolvedDappName: "dotversehub30.dot"`、`account: "5Cogp4Y3uXGZD6XaTpCn1C5fnr2X5AbKtLrvEKM9ASnjUp4u"`、`hasYellowBanner: false`，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误（报告：`reports/desktop-qa-patrol-1795792857456.json`）。
+
+## 20. 2026-11-28 `v2.1.4` 发布与三端实机联调完成（已有缓存设备自动快进同步 + 冲突合并保留 BYOS 保险箱）
+
+- **根因定位（macOS `19222` SSH CDP + Linux `9222` CDP + Android USB 三端实测）：**
+  - 先验证底层加密跨设备完全一致：Linux `Polkadot Desktop 0.1.5` 成功用 RFC-0007 `deriveEntropy` 解密 macOS 上传至真实 R2 的 `encryptedByosVault`，还原出完整 R2 S3 配置。
+  - 阻断自动加载的两处逻辑漏口：1）`space-storage-ops.ts` 在本地已有旧 `localManifest` 缓存时提前 `return`，未比对链上 `SpaceRegistry` 是否已由其他设备更新了新 `manifestUri`；2）`conflict-ops.ts` 与 `manifest-conflict.ts` 在无本地 BYOS 的设备上点击冲突 `Merge` 时，未先解密激活远端 `encryptedByosVault`，导致合并清单被上传到 `pub-demo.r2.dev` 并抹除保险箱。
+- **修复与门禁：**
+  - `apps/social-hub/src/services/{multi-space-ops.ts,space-storage-ops.ts}`：新增 `reconcileLocalWithOnChainSpace()`，即使本机已有本地缓存也会比对链上 `manifestUri`，0 待同步变更时自动快进拉取链上最新清单并解密激活 `encryptedByosVault`；即使存在本地待同步修改也会优先解密远端保险箱升级为真实 BYOS 驱动。
+  - `packages/storage-drivers/src/manifest-conflict.ts`、`apps/social-hub/src/services/{conflict-ops.ts,hub-controller.ts}`、`apps/social-hub/src/App.tsx`：冲突 `Merge` 前先尝试解密激活 `remoteManifest.encryptedByosVault`，合并优先保留真实 BYOS `storageConfig` 与 `encryptedByosVault`，并同步刷新控制器与 React UI 中的 `byosSettings`。
+  - `apps/social-hub/test/v21-vault-and-multispace.test.tsx`：新增旧缓存设备快进同步+自动解密与冲突合并保留保险箱回归单测。
+  - **验收门禁：** `npm run verify:local` **96/96** + `0.29.0` Rust-WASM Host E2E **4/4（6.2s）** 全绿，修改文件全部 `<= 298` 行。
+- **`v2.1.4` Devnet 原地发布与三端实机闭环回执（`dotversehub30.dot`，2026-11-28）：**
+  - **Bulletin Chain：** Root CID `bafybeif6aitbkzfuwishlg5ejmitvngmzvbpnnzzek5abjeashfzl64f4u`，Block `1838549`（tx `0x541cd58a590508d1ae29cb52f595cf0add8c45ecf84e6ca798abe0fe175e4ed8`），**P2P retrieval `✓ (185ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16322565`（tx `0x548833393cb332051d94ca86a56bbcdb6df09ca17f906e49b877da47531c21e3`）；`app.dotversehub30.dot` 原子更新 tx `0xe201a09a645a424b151abe678c63cb034fae0c17cbcc349d5c40d4bd3262c946`；`dotns` 独立回读双域一致且 `executable.appVersion=[2,1,4]`，公开网关 `HTTP/2 200`。
+  - **macOS + Linux + Android 三端实机闭环验证：** macOS 与 Linux 双端 Polkadot Desktop `0.1.5` 均自动拉取 `/assets/index-CPTBtY50.js`（`v2.1.4`）；macOS 签发同步 `seq=6` 含 `encryptedByosVault` 清单至真实 R2（`210c95fa...`）并更新 Asset Hub（真实 R2 探针 `ok: true, 3083ms`）；Linux 重载 `polkadot://app.dotversehub30.dot/` 后自动快进同步至 `seq=6`、弹出 `🔐 Auto-decrypted and restored your cross-device storage config (R2)` 提示条并自动切换至 `isByosLive: true`（`https://pub-83c64692e285413496f22ba45846a744.r2.dev/`），实测通过 R2 SigV4 写入鉴权，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误（报告：`reports/desktop-qa-patrol-1795845055860.json`）。
