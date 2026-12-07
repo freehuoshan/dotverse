@@ -73,6 +73,7 @@ export const enSpace: Record<keyof typeof zhCNSpace, string> = {
   'hero.pocketCardTitle': 'Polkadot Pocket Knowledge Card ({dotName} · {status})',
   'hero.pocketValid': '✓ androidLimits Valid',
   'hero.pocketInvalid': 'Validation Failed',
+  'hero.addPocket': 'Add to Pocket',
   'published.emptyTitle': 'Your study is still empty',
   'published.emptyDesc': 'Click "+ Create New" to publish your first post, article, or video.',
   'published.filterAria': 'Filter content by type',

@@ -22,11 +22,9 @@ import { DiscoveryPlazaPanel } from './components/DiscoveryPlazaPanel.js';
 import { CirclesPanel } from './components/CirclesPanel.js';
 import { StandaloneSpaceView } from './components/StandaloneSpaceView.js';
 
-const AppInner: React.FC = () => {
+const AppInner: React.FC<Pick<AppProps, 'controller'>> = ({ controller: providedController }) => {
   const { t, formatError } = useI18n();
-  const [controller] = useState(
-    () => new SocialHubController(createProductAdapter({ mode: 'auto', seedPeers: true }))
-  );
+  const [controller] = useState(() => providedController ?? new SocialHubController(createProductAdapter({ mode: 'auto', seedPeers: true })));
   const [standaloneTarget, setStandaloneTarget] = useState<string | null>(() =>
     detectStandaloneSpaceTarget()
   );
@@ -49,7 +47,7 @@ const AppInner: React.FC = () => {
   const [manifestConflict, setManifestConflict] = useState<ManifestConflictState | null>(null);
   const [resolvingConflict, setResolvingConflict] = useState(false);
   const [conflictErr, setConflictErr] = useState<string | null>(null);
-
+  const [spaceSwitchError, setSpaceSwitchError] = useState<AppError | null>(null);
   const handleSpaceUpdated = (manifest: SpaceManifestV1) => {
     setActiveManifest(manifest);
     setRefreshVersion((v) => v + 1);
@@ -63,7 +61,7 @@ const AppInner: React.FC = () => {
     const synced = await controller.syncAccountContext();
     setActiveManifest(synced.manifest); setByosSettings(synced.byos);
     setChainManifestUri(synced.chainManifestUri); setPendingSync(synced.pendingSync);
-    setOwnedSpaces(synced.ownedSpaces); setEditingEntry(null);
+    setOwnedSpaces(synced.ownedSpaces); setEditingEntry(null); setSpaceSwitchError(null);
     setRestoredDotName(synced.restoredFromChain && synced.manifest ? synced.manifest.dotName : null);
     setVaultRestoredDriver(synced.vaultRestoredFromManifest && synced.byos ? synced.byos.driverType : null);
     setManifestConflict(null);
@@ -77,11 +75,13 @@ const AppInner: React.FC = () => {
 
   const handleSwitchOwnedSpace = async (record: SpaceRecordV1) => {
     const res = await controller.switchOwnedSpace(record);
-    if (!res.ok) return;
+    setSpaceSwitchError(res.ok ? null : res.error);
+    if (!res.ok) return false;
     setActiveManifest(res.value.manifest); setByosSettings(res.value.byos);
     setChainManifestUri(res.value.chainManifestUri); setPendingSync(res.value.pendingSync);
     setVaultRestoredDriver(res.value.vaultRestoredFromManifest && res.value.byos ? res.value.byos.driverType : null);
-    setEditingEntry(null); setRefreshVersion((v) => v + 1);
+    setEditingEntry(null); setManifestConflict(null); setRefreshVersion((v) => v + 1);
+    return true;
   };
 
   const handleResolveConflict = async (strategy: ConflictResolutionStrategy) => {
@@ -211,7 +211,7 @@ const AppInner: React.FC = () => {
     <div className="app-shell">
       <TopNavBar
         activeTab={activeTab} onSelectTab={setActiveTab}
-        onQuickWrite={() => { setEditingEntry(null); void controller.syncEngine.clearEditorDraft('article'); setActiveTab('write'); }}
+        onQuickWrite={() => { setEditingEntry(null); setActiveTab('write'); }}
         hasActiveSpace={Boolean(activeManifest)} activeDotName={activeManifest?.dotName ?? null}
         adapterMode={controller.adapter.mode} session={session}
         onConnectHost={initHostWalletSession} onUseDevAccount={handleUseDevAccount}
@@ -230,13 +230,13 @@ const AppInner: React.FC = () => {
           onDismissVaultRestored={() => setVaultRestoredDriver(null)}
           onDismissGossip={() => setRecentGossip(null)}
         />
-
+        {spaceSwitchError && <div role="alert" className="alert-warn">{formatError(spaceSwitchError)}</div>}
         <PendingSyncBar
           controller={controller} activeManifest={activeManifest} pendingSync={pendingSync}
           onConflictDetected={(c) => { setConflictErr(null); setManifestConflict(c); }}
           onSynced={({ manifest, manifestUri, state }) => {
             setActiveManifest(manifest); setChainManifestUri(manifestUri);
-            setPendingSync(state); setRefreshVersion((v) => v + 1);
+            setPendingSync(state); setSpaceSwitchError(null); setRefreshVersion((v) => v + 1);
           }}
         />
         {manifestConflict && (
@@ -279,7 +279,9 @@ const AppInner: React.FC = () => {
           />
         )}
 
-        {activeTab === 'circles' && <CirclesPanel controller={controller} />}
+        {activeTab === 'circles' && (
+          <CirclesPanel controller={controller} activeManifest={activeManifest} onSpaceUpdated={handleSpaceUpdated} />
+        )}
       </main>
     </div>
   );
@@ -287,10 +289,11 @@ const AppInner: React.FC = () => {
 
 export interface AppProps {
   readonly initialLocale?: LocaleCode;
+  readonly controller?: SocialHubController;
 }
 
-export const App: React.FC<AppProps> = ({ initialLocale }) => (
+export const App: React.FC<AppProps> = ({ initialLocale, ...props }) => (
   <I18nProvider {...(initialLocale ? { initialLocale } : {})}>
-    <AppInner />
+    <AppInner {...props} />
   </I18nProvider>
 );

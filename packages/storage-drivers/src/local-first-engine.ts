@@ -203,7 +203,7 @@ export class LocalFirstSyncEngine {
     newDriver: ExternalContentStorageDriver,
     newStorageConfig: SpaceStorageConfigV1,
     onProgress?: (step: string) => void,
-    options?: { readonly skipMediaUris?: ReadonlySet<string>; readonly skipUnreachableItems?: boolean }
+    options?: { readonly skipMediaUris?: ReadonlySet<string>; readonly skipUnreachableItems?: boolean; readonly targetByosSettings?: UserByosStorageSettingsV1 }
   ): Promise<Result<StorageMigrationResult, AppError>> {
     return this.runSerialized(async () => {
       const manifestRes = await this.repo.getManifest();
@@ -223,7 +223,7 @@ export class LocalFirstSyncEngine {
         },
         persistAndSignManifest: async (unsigned) => {
           this.driver = newDriver;
-          const signed = await this.signAndUploadManifest(unsigned, '');
+          const signed = await this.signAndUploadManifest(unsigned, '', options?.targetByosSettings);
           if (!signed.ok) { this.driver = oldDriver; return signed; }
           return ok({ manifest: signed.value.manifest, manifestUri: signed.value.manifestUri });
         },
@@ -271,12 +271,12 @@ export class LocalFirstSyncEngine {
 
   /** Atomic manifest commit (EC-04 + V2.0 ADR-008): assign monotonic manifestSeq & stateDigest, upload remote FIRST, persist local KV ONLY on success. */
   public async signAndUploadManifest(
-    unsignedManifest: Omit<SpaceManifestV1, 'signature'>, contentUri: string
+    unsignedManifest: Omit<SpaceManifestV1, 'signature'>, contentUri: string, byosOverride?: UserByosStorageSettingsV1
   ): Promise<Result<PublishSnapshotResult, AppError>> {
     const prevRes = await this.repo.getManifest();
     const prevSeq = prevRes.ok && prevRes.value?.manifestSeq ? prevRes.value.manifestSeq : 0;
     const { encryptedByosVault: _dropVault, ...cleanUnsigned } = unsignedManifest;
-    const vault = await resolveManifestByosVault(this.adapter, this.repo);
+    const vault = await resolveManifestByosVault(this.adapter, this.repo, byosOverride);
     const enriched: Omit<SpaceManifestV1, 'signature'> = {
       ...cleanUnsigned, ...(vault ? { encryptedByosVault: vault } : {}),
       manifestSeq: Math.max(prevSeq + 1, unsignedManifest.manifestSeq ?? 1),

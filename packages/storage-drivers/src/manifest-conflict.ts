@@ -164,8 +164,12 @@ export function mergeConflictingManifests(
   const { signature: _sig, ...rest } = local;
   const localIsDemo = local.storageConfig.publicGatewayPrefix.includes('pub-demo.r2.dev');
   const remoteIsReal = !remote.storageConfig.publicGatewayPrefix.includes('pub-demo.r2.dev');
-  const preferredStorageConfig = localIsDemo && remoteIsReal ? remote.storageConfig : local.storageConfig;
-  const preferredVault = local.encryptedByosVault ?? remote.encryptedByosVault;
+  const remoteNewerReal = remoteIsReal && (localIsDemo || remote.updatedAt > local.updatedAt);
+  const preferredStorageConfig = remoteNewerReal ? remote.storageConfig : local.storageConfig;
+  const preferredVault =
+    remoteNewerReal && remote.encryptedByosVault
+      ? remote.encryptedByosVault
+      : local.encryptedByosVault ?? remote.encryptedByosVault;
   return {
     ...rest,
     storageConfig: preferredStorageConfig,

@@ -1,7 +1,7 @@
-import { expect, test as base } from '@playwright/test';
-import { createTestHostFixture } from '@parity/truapi-host/testing/playwright';
+import { expect } from '@playwright/test';
+import { test as base, createDeviceTestHostFixture } from '../device-test.mjs';
 
-const test = base.extend(createTestHostFixture({
+const test = base.extend(createDeviceTestHostFixture({
   productId: 'dotversehub30.dot',
   productUrl: 'http://127.0.0.1:5178/scratch/host-e2e/conflict-fixture.html?discover=1',
 }));

@@ -69,6 +69,7 @@ export const zhCNSpace = {
   'hero.redirectSaved': '已声明旧域重定向至 {target}',
   'hero.pocketGenerated': '已生成 Polkadot Pocket 知识名片卡（androidLimits 校验通过，0 错误）',
   'hero.pocketCardTitle': 'Polkadot Pocket 知识名片卡 ({dotName} · {status})',
+  'hero.addPocket': '添加到 Pocket',
   'hero.pocketValid': '✓ androidLimits 校验通过',
   'hero.pocketInvalid': '校验未通过',
   'published.emptyTitle': '书房还是空的',

@@ -72,13 +72,15 @@ export async function tryAutoRestoreByosVault(params: {
   readonly syncEngine: LocalFirstSyncEngine;
   readonly manifest: SpaceManifestV1 | null;
   readonly currentByos: UserByosStorageSettingsV1 | null;
+  readonly overwritePolicy?: 'only-if-missing' | 'if-newer' | 'always-if-different';
 }): Promise<{
   readonly byos: UserByosStorageSettingsV1 | null;
   readonly driver: ExternalContentStorageDriver;
   readonly restored: boolean;
 }> {
   const currentDriver = params.syncEngine.getStorageDriver();
-  if (params.currentByos?.mode === 'byos') {
+  const policy = params.overwritePolicy ?? 'only-if-missing';
+  if (policy === 'only-if-missing' && params.currentByos?.mode === 'byos') {
     return { byos: params.currentByos, driver: currentDriver, restored: false };
   }
   const vault = params.manifest?.encryptedByosVault;
@@ -88,6 +90,22 @@ export async function tryAutoRestoreByosVault(params: {
   const dec = await params.adapter.decryptByosSettingsVault(vault);
   if (!dec.ok) {
     return { byos: params.currentByos, driver: currentDriver, restored: false };
+  }
+  const cur = params.currentByos;
+  if (cur?.mode === 'byos') {
+    const sameTarget =
+      cur.driverType === dec.value.driverType &&
+      cur.publicGatewayPrefix === dec.value.publicGatewayPrefix &&
+      (cur.uploadEndpoint ?? '') === (dec.value.uploadEndpoint ?? '') &&
+      (cur.r2AccessKeyId ?? '') === (dec.value.r2AccessKeyId ?? '') &&
+      (cur.r2SecretAccessKey ?? '') === (dec.value.r2SecretAccessKey ?? '') &&
+      (cur.authorizationToken ?? '') === (dec.value.authorizationToken ?? '');
+    if (sameTarget) {
+      return { byos: cur, driver: currentDriver, restored: false };
+    }
+    if (policy === 'if-newer' && dec.value.updatedAt <= cur.updatedAt) {
+      return { byos: cur, driver: currentDriver, restored: false };
+    }
   }
   await params.syncEngine.saveByosSettings(dec.value);
   const nextDriver = createDriverFromByosSettings(dec.value, dec.value.driverType, params.adapter);
@@ -126,34 +144,44 @@ export interface SwitchedSpaceContext {
   readonly vaultRestoredFromManifest: boolean;
 }
 
+async function checkSpaceSwitchPending(syncEngine: LocalFirstSyncEngine): Promise<Result<void, AppError>> {
+  const pending = await syncEngine.getLocalRepo().loadPendingSyncState();
+  if (!pending.ok) return pending;
+  if (pending.value && (pending.value.pendingCount > 0 || pending.value.pendingManifestUri)) {
+    return appErr('VERSION_CONFLICT', '请先同步当前空间的修改，再切换空间。', undefined, 'err.spaceSwitchPending');
+  }
+  return ok(undefined);
+}
+
 /** Switches the active workspace on this device to another `.dot` space owned by the same account. */
 export async function switchActiveOwnedSpace(
   adapter: PolkadotProductAdapter,
   syncEngine: LocalFirstSyncEngine,
   record: SpaceRecordV1
 ): Promise<Result<SwitchedSpaceContext, AppError>> {
+  const ready = await checkSpaceSwitchPending(syncEngine);
+  if (!ready.ok) return ready;
   const reader = createDriverByType('arweave', adapter);
   const remoteRes = await reader.getJson<unknown>(record.manifestUri, undefined, { fresh: true });
   if (!remoteRes.ok) return remoteRes;
   const valid = validateSpaceManifestV1(remoteRes.value);
   if (!valid.ok) return valid;
-  const hydrated = await syncEngine.hydrateLocalManifest(valid.value);
-  if (!hydrated.ok) return hydrated;
-  const syncedState = await markManifestSyncedOnChain(syncEngine, record.manifestUri);
-  const byosRes = await syncEngine.loadByosSettings();
-  const vaultRes = await tryAutoRestoreByosVault({
-    adapter,
-    syncEngine,
-    manifest: valid.value,
-    currentByos: byosRes.ok ? byosRes.value : null,
-  });
-  return ok({
-    manifest: valid.value,
-    byos: vaultRes.byos,
-    driver: vaultRes.driver,
-    chainManifestUri: record.manifestUri,
-    pendingSync: syncedState,
-    vaultRestoredFromManifest: vaultRes.restored,
+  return syncEngine.runSerialized(async () => {
+    // A save may have completed while downloading the target's manifest.
+    const stillReady = await checkSpaceSwitchPending(syncEngine);
+    if (!stillReady.ok) return stillReady;
+    const hydrated = await syncEngine.hydrateLocalManifest(valid.value);
+    if (!hydrated.ok) return hydrated;
+    const pendingSync = await markManifestSyncedOnChain(syncEngine, record.manifestUri, { preservePreviousSyncedUri: true });
+    const byosRes = await syncEngine.loadByosSettings();
+    const vaultRes = await tryAutoRestoreByosVault({
+      adapter, syncEngine, manifest: valid.value, currentByos: byosRes.ok ? byosRes.value : null,
+      overwritePolicy: 'always-if-different',
+    });
+    return ok({
+      manifest: valid.value, byos: vaultRes.byos, driver: vaultRes.driver,
+      chainManifestUri: record.manifestUri, pendingSync, vaultRestoredFromManifest: vaultRes.restored,
+    });
   });
 }
 
@@ -208,8 +236,10 @@ export async function reconcileLocalWithOnChainSpace(params: {
                 (remoteHasVault && !localManifest.encryptedByosVault))));
         if (shouldFastForward) {
           await syncEngine.hydrateLocalManifest(remote);
-          const syncedState = await markManifestSyncedOnChain(syncEngine, matched.manifestUri);
-          const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: remote, currentByos });
+          const syncedState = await markManifestSyncedOnChain(syncEngine, matched.manifestUri, { preservePreviousSyncedUri: true });
+          const vaultRes = await tryAutoRestoreByosVault({
+            adapter, syncEngine, manifest: remote, currentByos, overwritePolicy: 'if-newer',
+          });
           return {
             manifest: remote,
             byos: vaultRes.byos,

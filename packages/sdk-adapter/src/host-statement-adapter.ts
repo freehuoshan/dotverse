@@ -39,6 +39,7 @@ export class HostStatementAdapter implements StatementStoreAdapter {
   private readonly getActiveAddress: () => string;
   private hostStorePromise: Promise<HostStatementStore | null> | null = null;
   private submitPermRequested = false;
+  private seqCounter = Math.floor(Math.random() * 0x7fff_ffff);
   private readonly topicSubs = new Map<string, Set<(p: unknown, s: string) => void>>();
   private readonly hostTopicSubs = new Map<string, HostSubscription>();
   private readonly channelValues = new Map<string, unknown>();
@@ -76,7 +77,7 @@ export class HostStatementAdapter implements StatementStoreAdapter {
         const sub = store.subscribe({ matchAll: [APP_ROOT_TOPIC, tHex] }, (page) => {
           for (const stmt of page.statements) {
             if (!stmt.data) continue;
-            const digest = `${stmt.data.slice(0, 48)}:${stmt.expiry?.toString() ?? '0'}`;
+            const digest = `${stmt.data}:${stmt.expiry?.toString() ?? '0'}`;
             if (this.seenDigests.has(digest)) continue;
             this.seenDigests.add(digest);
             try {
@@ -92,6 +93,12 @@ export class HostStatementAdapter implements StatementStoreAdapter {
             } catch {
               // Ignore malformed external statements
             }
+          }
+        });
+        sub.onInterrupt?.(() => {
+          this.hostTopicSubs.delete(topic2);
+          if ((this.topicSubs.get(topic2)?.size ?? 0) > 0 || (this.channelSubs.get(topic2)?.size ?? 0) > 0) {
+            setTimeout(() => this.ensureHostTopicSubscription(topic2), 2000);
           }
         });
         this.hostTopicSubs.set(topic2, sub);
@@ -110,17 +117,14 @@ export class HostStatementAdapter implements StatementStoreAdapter {
     const store = await this.ensureStore();
     if (!store) return;
     try {
-      if (!this.submitPermRequested) {
-        this.submitPermRequested = true;
-        await Promise.all([
-          requestResourceAllocation([{ tag: 'StatementStoreAllowance', value: undefined }]).catch(() => null),
-          requestPermission({ tag: 'StatementSubmit', value: undefined }).catch(() => null),
-        ]);
-      }
       const dataBytes = utf8ToBytes(JSON.stringify(envelope));
+      if (dataBytes.byteLength > 512) return;
       const dataHex: HexString = `0x${bytesToHex(dataBytes)}`;
       const topics: HexString[] = [APP_ROOT_TOPIC, topicToHex(topic2)];
-      const expiry = BigInt(Math.floor(Date.now() / 1000) + Math.max(30, ttlSeconds));
+      // Polkadot Statement Store packs expiry as (unixTimestampSeconds << 32) | sequenceNumber.
+      this.seqCounter = (this.seqCounter + 1) & 0xffff_ffff;
+      const expirySec = BigInt(Math.floor(Date.now() / 1000) + Math.max(30, ttlSeconds));
+      const expiry = (expirySec << 32n) | BigInt(this.seqCounter);
       const channelHex: HexString | undefined = channelKey
         ? topicToHex(`chan:${topic2}:${channelKey}`)
         : undefined;
@@ -130,12 +134,38 @@ export class HostStatementAdapter implements StatementStoreAdapter {
         expiry,
         ...(channelHex ? { channel: channelHex } : {}),
       };
-      const digest = `${dataHex.slice(0, 48)}:${expiry.toString()}`;
+      const digest = `${dataHex}:${expiry.toString()}`;
       this.seenDigests.add(digest);
-      const proof = await store.createProofAuthorized(unsigned);
-      await store.submit({ ...unsigned, proof });
-    } catch {
-      // Local + cross-tab delivery already succeeded; don't block UX if user declines StatementSubmit
+
+      // Try sponsored createProofAuthorized directly first (Desktop 0.1.5 grants RFC-10 allowance automatically).
+      // Only request StatementStoreAllowance / StatementSubmit lazily if the host rejects proof creation.
+      let proof;
+      try {
+        proof = await store.createProofAuthorized(unsigned);
+      } catch (proofErr) {
+        if (this.submitPermRequested) throw proofErr;
+        this.submitPermRequested = true;
+        await Promise.race([
+          Promise.all([
+            requestResourceAllocation([{ tag: 'StatementStoreAllowance', value: undefined }]).catch(() => null),
+            requestPermission({ tag: 'StatementSubmit', value: undefined }).catch(() => null),
+          ]),
+          new Promise((r) => setTimeout(r, 5000)),
+        ]);
+        proof = await store.createProofAuthorized(unsigned);
+      }
+      try {
+        await store.submit({ ...unsigned, proof });
+      } catch (firstErr) {
+        if (String(firstErr).includes('connection closed')) {
+          await new Promise((r) => setTimeout(r, 800));
+          await store.submit({ ...unsigned, proof });
+        } else {
+          throw firstErr;
+        }
+      }
+    } catch (cause) {
+      console.warn('[DotVerse] Statement Store submit skipped/failed:', cause instanceof Error ? cause.message : cause);
     }
   }
 

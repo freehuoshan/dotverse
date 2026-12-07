@@ -9,9 +9,9 @@ import type { ByosHttpConfig } from './byos-http-transport.js';
 
 export type BlobUploadProgressCallback = (percent: number, label: string) => void;
 
-/** Files > 20MB on Cloudflare R2 automatically switch to 20MB Multipart Upload (bypassing Worker 100MB request cap). */
-export const R2_MULTIPART_THRESHOLD_BYTES = 20 * 1024 * 1024;
-export const R2_MULTIPART_CHUNK_BYTES = 20 * 1024 * 1024;
+/** Files > 8MB on Cloudflare R2 automatically switch to 8MB Multipart Upload (S3 min 5MB; resilient on Electron). */
+export const R2_MULTIPART_THRESHOLD_BYTES = 8 * 1024 * 1024;
+export const R2_MULTIPART_CHUNK_BYTES = 8 * 1024 * 1024;
 const WORKER_SINGLE_PUT_SAFE_BYTES = 95 * 1024 * 1024;
 
 interface UploadedPartReceipt {

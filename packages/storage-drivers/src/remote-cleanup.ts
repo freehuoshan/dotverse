@@ -69,13 +69,18 @@ export async function planDeletedItemRemoteCleanup(
       stillReferenced.add(u);
     }
   }
-  // Also inspect remaining public video/post/media_post docs from gateway cache if not in extraDocs
+  // Also inspect remaining public video/post/media_post/article docs from gateway cache if not cached locally
+  const localArtIds = new Set(articles.map((a) => a.id));
   for (const item of remainingItems) {
-    if (extraDocs[item.id]) continue;
-    if (item.visibility === 'public' && (item.type === 'video' || item.type === 'post' || item.type === 'media_post')) {
+    if (extraDocs[item.id] || localArtIds.has(item.id)) continue;
+    if (item.visibility === 'public' && (item.type === 'video' || item.type === 'post' || item.type === 'media_post' || item.type === 'article')) {
       const remDoc = await driver.getJson<unknown>(item.contentUri, item.contentHash);
       if (remDoc.ok) {
-        for (const u of collectAllMediaUrisFromDoc(remDoc.value)) stillReferenced.add(u);
+        if (item.type === 'article') {
+          for (const u of collectArticleMediaUris(remDoc.value as ArticleDocumentV1, driver.gatewayPrefix)) stillReferenced.add(u);
+        } else {
+          for (const u of collectAllMediaUrisFromDoc(remDoc.value)) stillReferenced.add(u);
+        }
       }
     }
   }
@@ -110,6 +115,13 @@ export async function planDeletedItemRemoteCleanup(
   if (targetArt) {
     for (const u of collectArticleMediaUris(targetArt, driver.gatewayPrefix)) {
       if (!stillReferenced.has(u)) candidateUris.add(u);
+    }
+  } else if (deletedEntry.visibility === 'public' && deletedEntry.contentUri && deletedEntry.type === 'article') {
+    const artRes = await driver.getJson<ArticleDocumentV1>(deletedEntry.contentUri, deletedEntry.contentHash);
+    if (artRes.ok) {
+      for (const u of collectArticleMediaUris(artRes.value, driver.gatewayPrefix)) {
+        if (!stillReferenced.has(u)) candidateUris.add(u);
+      }
     }
   }
 

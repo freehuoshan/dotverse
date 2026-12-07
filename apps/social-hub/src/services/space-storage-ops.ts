@@ -115,7 +115,7 @@ export async function syncAccountSpaceContext(
     };
   }
   await syncEngine.hydrateLocalManifest(valid.value);
-  const syncedState = await markManifestSyncedOnChain(syncEngine, owned.manifestUri);
+  const syncedState = await markManifestSyncedOnChain(syncEngine, owned.manifestUri, { preservePreviousSyncedUri: true });
   const vaultRes = await tryAutoRestoreByosVault({ adapter, syncEngine, manifest: valid.value, currentByos: byos });
   return {
     manifest: valid.value, byos: vaultRes.byos, driver: vaultRes.driver, restoredFromChain: true,
@@ -138,15 +138,17 @@ export async function executeStorageMigration(params: {
 
   const newDriver = createDriverFromByosSettings(params.settings, params.settings.driverType, params.adapter);
   const migRes = await params.syncEngine.migrateAllContentToDriver(
-    newDriver,
-    { primaryDriver: params.settings.driverType, publicGatewayPrefix: newDriver.gatewayPrefix },
-    params.onProgress,
-    { ...(params.skipMediaUris ? { skipMediaUris: params.skipMediaUris } : {}), ...(params.skipUnreachableItems ? { skipUnreachableItems: true } : {}) }
+    newDriver, { primaryDriver: params.settings.driverType, publicGatewayPrefix: newDriver.gatewayPrefix }, params.onProgress,
+    {
+      targetByosSettings: params.settings,
+      ...(params.skipMediaUris ? { skipMediaUris: params.skipMediaUris } : {}),
+      ...(params.skipUnreachableItems ? { skipUnreachableItems: true } : {}),
+    }
   );
   if (!migRes.ok) return migRes;
-
   await params.syncEngine.saveByosSettings(params.settings);
   params.syncEngine.setStorageDriver(newDriver);
+  await recordPendingManifestChange(params.syncEngine, migRes.value.manifestUri, migRes.value.manifest.profile.interests.slice(0, 4), 1);
 
   params.onProgress?.('正在将新存储的 space-manifest.json 指针更新至 Asset Hub 轻索引...');
   const ptrRes = await params.bindingService.publishSpaceSnapshot({
@@ -156,7 +158,7 @@ export async function executeStorageMigration(params: {
     gossipTags: migRes.value.manifest.profile.interests.slice(0, 4),
   });
   if (!ptrRes.ok) return ptrRes;
-  await markManifestSyncedOnChain(params.syncEngine, migRes.value.manifestUri);
+  await markManifestSyncedOnChain(params.syncEngine, migRes.value.manifestUri, { activeDotName: migRes.value.manifest.dotName });
   return ok({ result: migRes.value, driver: newDriver });
 }
 

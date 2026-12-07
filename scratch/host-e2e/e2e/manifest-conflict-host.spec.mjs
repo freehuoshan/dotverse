@@ -1,5 +1,5 @@
-import { expect, test as base } from '@playwright/test';
-import { createTestHostFixture } from '@parity/truapi-host/testing/playwright';
+import { expect } from '@playwright/test';
+import { test as base, createDeviceTestHostFixture as createTestHostFixture } from '../device-test.mjs';
 
 const test = base.extend(createTestHostFixture({
   productId: 'dotversehub30.dot',

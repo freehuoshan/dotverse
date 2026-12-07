@@ -144,10 +144,21 @@ export function mapR2S3HttpError(status: number): Result<never, AppError> {
   return appErr('STORAGE_UPLOAD_FAILED', `R2 S3 直传失败 (HTTP ${status})`);
 }
 
+export function isRetriableR2Status(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+export const R2_S3_MAX_ATTEMPTS = 6;
+
+export function r2RetryDelayMs(attempt: number): number {
+  const delays = [250, 500, 800, 1100, 1500];
+  return delays[Math.min(Math.max(0, attempt - 1), delays.length - 1)] ?? 1200;
+}
+
 export function r2S3NetworkError(targetUrl: string, cause: unknown): Result<never, AppError> {
   return appErr(
     'STORAGE_UPLOAD_FAILED',
-    `R2 S3 直连网络或 CORS 异常 (${targetUrl})：请确认已在 R2 桶 Settings → CORS Policy 中粘贴 CORS 规则`,
+    `R2 S3 直连网络或 CORS 异常 (${targetUrl})：请检查网络连接，并确认已在 R2 桶 Settings → CORS Policy 中粘贴 CORS 规则`,
     cause
   );
 }
@@ -159,6 +170,7 @@ export async function putObjectToR2S3(params: {
   readonly contentType: string;
   readonly publicUri: string;
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
 }): Promise<Result<string, AppError>> {
   const targetUrl = buildR2S3ObjectUrl(params.creds.bucketS3Endpoint, params.objectKey);
   const validTarget = validateExternalGatewayUrl(targetUrl);
@@ -166,8 +178,24 @@ export async function putObjectToR2S3(params: {
   const validPub = validateDynamicExternalUrl(params.publicUri);
   if (!validPub.ok) return validPub;
 
+  // Convert Blob/File to Uint8Array<ArrayBuffer> once so Electron fetch always sends explicit Content-Length (prevents HTTP 411).
+  let payload: string | Uint8Array<ArrayBuffer>;
+  if (typeof params.body === 'string') {
+    payload = params.body;
+  } else if (typeof Blob !== 'undefined' && params.body instanceof Blob) {
+    payload = new Uint8Array(await params.body.arrayBuffer());
+  } else {
+    const src = params.body as Uint8Array;
+    const copy = new Uint8Array(new ArrayBuffer(src.byteLength));
+    copy.set(src);
+    payload = copy;
+  }
+
   let lastErr: Result<string, AppError> | null = null;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let attempt = 1; attempt <= R2_S3_MAX_ATTEMPTS; attempt += 1) {
+    if (params.signal?.aborted) {
+      return appErr('STORAGE_UPLOAD_FAILED', '已取消上传', undefined, 'err.uploadCancelled');
+    }
     try {
       const headers = await signR2S3Request({
         method: 'PUT',
@@ -176,31 +204,28 @@ export async function putObjectToR2S3(params: {
         secretAccessKey: params.creds.secretAccessKey,
         extraHeaders: { 'Content-Type': params.contentType || 'application/octet-stream' },
       });
-      const payload =
-        typeof params.body === 'string' || params.body instanceof Blob
-          ? params.body
-          : (() => {
-              const copy = new Uint8Array(params.body.byteLength);
-              copy.set(params.body);
-              return copy;
-            })();
+      const fetchSignal =
+        params.signal ??
+        (params.timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(params.timeoutMs)
+          : undefined);
       const resp = await globalThis.fetch(targetUrl, {
         method: 'PUT',
         headers,
         body: payload,
-        ...(params.timeoutMs && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(params.timeoutMs) }
-          : {}),
+        ...(fetchSignal ? { signal: fetchSignal } : {}),
       });
       if (resp.ok) return ok(params.publicUri);
       lastErr = mapR2S3HttpError(resp.status);
-      const retriable = resp.status === 502 || resp.status === 503 || resp.status === 504;
-      if (!retriable || attempt >= 2) return lastErr;
+      if (!isRetriableR2Status(resp.status) || attempt >= R2_S3_MAX_ATTEMPTS) return lastErr;
     } catch (cause) {
+      if (params.signal?.aborted) {
+        return appErr('STORAGE_UPLOAD_FAILED', '已取消上传', cause, 'err.uploadCancelled');
+      }
       lastErr = r2S3NetworkError(targetUrl, cause);
-      if (attempt >= 2) return lastErr;
+      if (attempt >= R2_S3_MAX_ATTEMPTS) return lastErr;
     }
-    await new Promise((r) => setTimeout(r, 600));
+    await new Promise((r) => setTimeout(r, r2RetryDelayMs(attempt)));
   }
   return lastErr ?? r2S3NetworkError(targetUrl, new Error('R2 S3 PUT failed'));
 }
@@ -212,17 +237,23 @@ export async function deleteObjectFromR2S3(params: {
   const targetUrl = buildR2S3ObjectUrl(params.creds.bucketS3Endpoint, params.objectKey);
   const validTarget = validateExternalGatewayUrl(targetUrl);
   if (!validTarget.ok) return ok({ deleted: false, note: validTarget.error.message });
-  try {
-    const headers = await signR2S3Request({
-      method: 'DELETE',
-      url: targetUrl,
-      accessKeyId: params.creds.accessKeyId,
-      secretAccessKey: params.creds.secretAccessKey,
-    });
-    const resp = await globalThis.fetch(targetUrl, { method: 'DELETE', headers });
-    if (resp.ok || resp.status === 404) return ok({ deleted: true });
-    return ok({ deleted: false, note: `R2 DELETE 返回 HTTP ${resp.status}` });
-  } catch {
-    return ok({ deleted: false, note: 'R2 DELETE 网络异常，本地与目录已移除' });
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const headers = await signR2S3Request({
+        method: 'DELETE',
+        url: targetUrl,
+        accessKeyId: params.creds.accessKeyId,
+        secretAccessKey: params.creds.secretAccessKey,
+      });
+      const resp = await globalThis.fetch(targetUrl, { method: 'DELETE', headers });
+      if (resp.ok || resp.status === 404) return ok({ deleted: true });
+      if (!isRetriableR2Status(resp.status) || attempt >= 3) {
+        return ok({ deleted: false, note: `R2 DELETE 返回 HTTP ${resp.status}` });
+      }
+    } catch {
+      if (attempt >= 3) return ok({ deleted: false, note: 'R2 DELETE 网络异常，本地与目录已移除' });
+    }
+    await new Promise((r) => setTimeout(r, r2RetryDelayMs(attempt)));
   }
+  return ok({ deleted: false, note: 'R2 DELETE 网络异常，本地与目录已移除' });
 }

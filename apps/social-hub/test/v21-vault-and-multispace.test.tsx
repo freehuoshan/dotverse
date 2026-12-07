@@ -199,7 +199,7 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
             signature: '0x00',
           }}
           ownedSpaces={ownedSpaces}
-          onSwitchOwnedSpace={async () => {}}
+          onSwitchOwnedSpace={async () => true}
           editingProfile={false}
           showUpgrade={false}
           onToggleEdit={() => {}}
@@ -322,5 +322,105 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
     const merged = mergeConflictingManifests(initA.value.snapshot.manifest, updatedA.value.manifest);
     expect(merged.storageConfig.publicGatewayPrefix).toBe(r2Settings.publicGatewayPrefix);
     expect(merged.encryptedByosVault).toBeDefined();
+  });
+
+  it('propagates storage switch (R2 Bucket A -> Pinata IPFS) across devices via if-newer BYOS vault policy (v2.1.5)', async () => {
+    const sharedWalletEntropy = randomBytes(32);
+
+    const deviceA = new MockHostAdapter(false);
+    deviceA.setMockVaultKey32(sharedWalletEntropy);
+    await deviceA.connectAccount();
+    const ctrlA = new SocialHubController(deviceA);
+
+    const r2A: UserByosStorageSettingsV1 = {
+      driverType: 'r2', mode: 'byos', r2AuthMode: 's3',
+      publicGatewayPrefix: 'https://pub-bucket-a.r2.dev/',
+      uploadEndpoint: 'https://acc1.r2.cloudflarestorage.com/bucket-a',
+      r2AccessKeyId: 'AK_A', r2SecretAccessKey: 'SK_A',
+      syncVaultAcrossDevices: true, updatedAt: 1_700_000_000_000,
+    };
+    await ctrlA.syncEngine.saveByosSettings(r2A);
+    const bound = await ctrlA.bindSubnameAndActivateSpace({
+      subLabel: 'switchtest', driverType: 'r2',
+      profile: { displayName: 'Switch', bio: 'Bio', theme: 'serif-light', interests: ['polkadot'] },
+    });
+    expect(bound.ok).toBe(true);
+    if (!bound.ok) return;
+
+    // Device B starts with R2 Bucket A already active!
+    const deviceB = new MockHostAdapter(false);
+    deviceB.setMockVaultKey32(sharedWalletEntropy);
+    await deviceB.connectAccount();
+    const ctrlB = new SocialHubController(deviceB);
+    await ctrlB.syncEngine.saveByosSettings(r2A);
+    await ctrlB.syncEngine.hydrateLocalManifest(bound.value.snapshot.manifest);
+    const rec0 = bound.value.record;
+    const blob0 = await deviceA.chain.getContentBlob(rec0.manifestUri);
+    if (blob0.ok && blob0.value) await deviceB.chain.putContentBlob(rec0.manifestUri, blob0.value);
+    await deviceB.chain.registerSubname({
+      parentDomain: 'yourapp.dot', label: 'switchtest',
+      ownerAddress: rec0.owner, initialManifestUri: rec0.manifestUri, interestsBloom: rec0.interestsBloom,
+    });
+
+    // Now Device A switches storage to Pinata IPFS with a newer updatedAt & pushes manifest
+    const ipfsB: UserByosStorageSettingsV1 = {
+      driverType: 'ipfs', mode: 'byos',
+      publicGatewayPrefix: 'https://gateway.pinata.cloud/ipfs/',
+      uploadEndpoint: 'https://api.pinata.cloud/pinning/pinJSONToIPFS',
+      authorizationToken: 'PINATA_JWT_NEW_123',
+      syncVaultAcrossDevices: true, updatedAt: 1_700_000_100_000,
+    };
+    await ctrlA.syncEngine.saveByosSettings(ipfsB);
+    const snap2 = await ctrlA.syncEngine.initOrUpdateSpaceManifest({
+      dotName: 'switchtest.yourapp.dot',
+      profile: bound.value.snapshot.manifest.profile,
+      storageConfig: { primaryDriver: 'ipfs', publicGatewayPrefix: ipfsB.publicGatewayPrefix },
+    });
+    expect(snap2.ok).toBe(true);
+    if (!snap2.ok) return;
+
+    const blob2 = await deviceA.chain.getContentBlob(snap2.value.manifestUri);
+    if (blob2.ok && blob2.value) await deviceB.chain.putContentBlob(snap2.value.manifestUri, blob2.value);
+    await deviceB.chain.updateSpacePointer({
+      dotNode: rec0.dotNode, dotName: rec0.dotName,
+      manifestUri: snap2.value.manifestUri, interestsBloom: rec0.interestsBloom,
+    });
+
+    // Device B reloads: MUST upgrade from R2 Bucket A -> Pinata IPFS automatically!
+    const syncedB = await ctrlB.syncAccountContext();
+    expect(syncedB.restoredFromChain).toBe(true);
+    expect(syncedB.vaultRestoredFromManifest).toBe(true);
+    expect(syncedB.byos?.driverType).toBe('ipfs');
+    expect(syncedB.byos?.authorizationToken).toBe('PINATA_JWT_NEW_123');
+  });
+
+  it('never deletes Space A manifest from storage when switching to Space B (v2.1.7)', async () => {
+    const adapter = new MockHostAdapter(false);
+    await adapter.connectAccount();
+    const ctrl = new SocialHubController(adapter);
+    const s1 = await ctrl.bindSubnameAndActivateSpace({
+      subLabel: 'spacea', driverType: 'r2',
+      profile: { displayName: 'A', bio: 'A', theme: 'serif-light', interests: ['polkadot'] },
+    });
+    const s2 = await ctrl.bindSubnameAndActivateSpace({
+      subLabel: 'spaceb', driverType: 'r2',
+      profile: { displayName: 'B', bio: 'B', theme: 'forest', interests: ['books'] },
+    });
+    expect(s1.ok && s2.ok).toBe(true);
+    if (!s1.ok || !s2.ok) return;
+
+    const deletedUris: string[] = [];
+    const drv = ctrl.syncEngine.getStorageDriver();
+    const origDel = drv.deleteUri?.bind(drv);
+    (drv as { deleteUri: (u: string) => Promise<unknown> }).deleteUri = async (u: string) => {
+      deletedUris.push(u);
+      return origDel ? origDel(u) : { ok: true, value: { deleted: false } };
+    };
+
+    const sw1 = await ctrl.switchOwnedSpace(s1.value.record);
+    expect(sw1.ok).toBe(true);
+    const sw2 = await ctrl.switchOwnedSpace(s2.value.record);
+    expect(sw2.ok).toBe(true);
+    expect(deletedUris).toEqual([]);
   });
 });

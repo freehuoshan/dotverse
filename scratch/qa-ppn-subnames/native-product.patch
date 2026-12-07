@@ -1,0 +1,70 @@
+diff --git a/packages/sdk-adapter/src/dotns-utils.ts b/packages/sdk-adapter/src/dotns-utils.ts
+--- a/packages/sdk-adapter/src/dotns-utils.ts
++++ b/packages/sdk-adapter/src/dotns-utils.ts
+@@ -54,1 +54,1 @@
+-export const CANONICAL_HUB_DOMAIN = 'dotversehub30.dot';
++export const CANONICAL_HUB_DOMAIN = 'dotversehub30.testnet';
+@@ -65,1 +65,1 @@
+-  const stripped = clean.replace(/\.dot$/, '');
++  const stripped = clean.replace(/\.(dot|testnet)$/, '');
+@@ -140,1 +140,2 @@
+-  if (!normalized.endsWith('.dot') || normalized.length < 5) {
++  const isLocal = normalized.endsWith('.testnet');
++  if (!isLocal && (!normalized.endsWith('.dot') || normalized.length < 5)) {
+@@ -146,1 +147,1 @@
+-  const stripped = normalized.slice(0, -DOT_TLD.suffix.length);
++  const stripped = normalized.slice(0, isLocal ? -8 : -DOT_TLD.suffix.length);
+@@ -154,1 +155,1 @@
+-  let nodeBytes: Uint8Array = hexToBytes(DOT_TLD.node.slice(2));
++  let nodeBytes: Uint8Array = isLocal ? keccak256(concatBytes(new Uint8Array(32), keccak256(utf8ToBytes('testnet')))) : hexToBytes(DOT_TLD.node.slice(2));
+diff --git a/packages/sdk-adapter/src/dotns-binding-service.ts b/packages/sdk-adapter/src/dotns-binding-service.ts
+--- a/packages/sdk-adapter/src/dotns-binding-service.ts
++++ b/packages/sdk-adapter/src/dotns-binding-service.ts
+@@ -71,4 +71,5 @@
+-    const contenthashRes = encodeDotnsContenthash(
+-      input.templateCid ?? SHARED_TEMPLATE_CID
+-    );
++    const appNode = computeNamehash(`app.${input.parentDomain}`);
++    if (!appNode.ok) return appNode;
++    const contenthashRes = await this.adapter.chain.getContenthash(appNode.value);
+     if (!contenthashRes.ok) return contenthashRes;
++    if (!contenthashRes.value) return appErr('CONTRACT_CALL_FAILED', 'Local app template contenthash unavailable');
+diff --git a/packages/shared-types/src/guards.ts b/packages/shared-types/src/guards.ts
+--- a/packages/shared-types/src/guards.ts
++++ b/packages/shared-types/src/guards.ts
+@@ -99,1 +99,1 @@
+-  if (typeof input['dotName'] !== 'string' || !input['dotName'].endsWith('.dot')) {
++  if (typeof input['dotName'] !== 'string' || !/\.(dot|testnet)$/.test(input['dotName'])) {
+diff --git a/apps/social-hub/src/services/space-mode.ts b/apps/social-hub/src/services/space-mode.ts
+--- a/apps/social-hub/src/services/space-mode.ts
++++ b/apps/social-hub/src/services/space-mode.ts
+@@ -49,1 +49,1 @@
+-    if (param && param.trim().toLowerCase().endsWith('.dot')) {
++    if (param && /\.(dot|testnet)$/.test(param.trim().toLowerCase())) {
+@@ -56,1 +56,1 @@
+-      if (hashCandidate.endsWith('.dot') && !HUB_SHELL_DOMAINS.has(hashCandidate)) {
++      if (/\.(dot|testnet)$/.test(hashCandidate) && !HUB_SHELL_DOMAINS.has(hashCandidate)) {
+@@ -86,1 +86,1 @@
+-    if (cleanHost.endsWith('.dot') && !HUB_SHELL_DOMAINS.has(cleanHost)) {
++    if (/\.(dot|testnet)$/.test(cleanHost) && !HUB_SHELL_DOMAINS.has(cleanHost)) {
+diff --git a/packages/sdk-adapter/src/host-chain-adapter.ts b/packages/sdk-adapter/src/host-chain-adapter.ts
+--- a/packages/sdk-adapter/src/host-chain-adapter.ts
++++ b/packages/sdk-adapter/src/host-chain-adapter.ts
+@@ -153,3 +153,2 @@
+-    if (!ownerRes.ok || ownerRes.value.toLowerCase() !== callerH160.toLowerCase()) {
+-      return ok(`delegated:${dotNode}`);
+-    }
++    if (!ownerRes.ok) return ownerRes;
++    if (ownerRes.value.toLowerCase() !== callerH160.toLowerCase()) return appErr('CONTRACT_CALL_FAILED', 'DotNS does not show the signing account as owner');
+@@ -181,1 +180,1 @@
+-    if (existing.ok && existing.value && existing.value.owner !== params.ownerAddress) {
++    if (existing.ok && existing.value && ss58ToH160(existing.value.owner) !== ss58ToH160(params.ownerAddress)) {
+@@ -187,5 +186,5 @@
+-      {
++      { contractAddress: '0x610178da211fef7d417bc0e6fed39f05609ad788', abi: [{ type: 'function', name: 'claim', stateMutability: 'nonpayable', inputs: [{ name: 'label', type: 'string' }], outputs: [{ name: 'node', type: 'bytes32' }] }], functionName: 'claim', args: [cleanLabel] }, {
+         contractAddress: DOTNS_ADDRESSES.spaceRegistry,
+         abi: SPACE_REGISTRY_ABI as unknown as Abi,
+-        functionName: 'registerSubname',
+-        args: [parentNodeRes.value, cleanLabel, ss58ToH160(params.ownerAddress), params.initialManifestUri, params.interestsBloom],
++        functionName: 'updateSpaceWithName',
++        args: [subNodeRes.value, fullDotName, params.initialManifestUri, params.interestsBloom],

@@ -57,7 +57,7 @@ export async function resolveWorkspaceRemoteConflict(
     if (local.dotName.toLowerCase() !== remoteManifest.dotName.toLowerCase()) {
       return appErr('INVALID_SCHEMA', 'Remote manifest belongs to a different space');
     }
-    // Before uploading a merged manifest, decrypt & activate any remote BYOS vault if this device is still in trial mode.
+    // Before uploading a merged manifest, decrypt & activate any newer remote BYOS vault.
     if (strategy === 'merge' && remoteManifest.encryptedByosVault) {
       const byosRes = await syncEngine.loadByosSettings();
       await tryAutoRestoreByosVault({
@@ -65,6 +65,7 @@ export async function resolveWorkspaceRemoteConflict(
         syncEngine,
         manifest: remoteManifest,
         currentByos: byosRes.ok ? byosRes.value : null,
+        overwritePolicy: 'if-newer',
       });
     }
     const activeDriver = syncEngine.getStorageDriver();

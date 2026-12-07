@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { SpaceManifestV1, SpaceRecordV1 } from '@research/shared-types';
-import { buildSpaceUrls, verifyManifestV2, type PocketCardValidationReceipt } from '@research/sdk-adapter';
+import { buildSpaceUrls, requestPocketKnowledgeCard, verifyManifestV2, type PocketCardValidationReceipt } from '@research/sdk-adapter';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
 import type { HubTab } from './TopNavBar.js';
@@ -19,7 +19,7 @@ interface MySpaceHeroCardProps {
   readonly onCopyUrl: () => Promise<void>;
   readonly onManifestUpdated?: (manifest: SpaceManifestV1) => void;
   readonly ownedSpaces?: readonly SpaceRecordV1[];
-  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<boolean>;
 }
 
 export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
@@ -37,6 +37,7 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
   const [pocketReceipt, setPocketReceipt] = useState<PocketCardValidationReceipt | null>(null);
   const [localMsg, setLocalMsg] = useState<string | null>(null);
   const [localErr, setLocalErr] = useState<string | null>(null);
+  const [openingPocket, setOpeningPocket] = useState(false);
 
   const handleSaveRedirect = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,6 +67,15 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
     setLocalMsg(t('hero.pocketGenerated'));
   };
 
+  const handleAddPocketCard = async () => {
+    setLocalErr(null);
+    setOpeningPocket(true);
+    try {
+      const result = await requestPocketKnowledgeCard(manifest);
+      if (!result.ok) setLocalErr(formatError(result.error));
+    } finally { setOpeningPocket(false); }
+  };
+
   return (
     <div className="space-hero-card space-identity-banner">
       <div className="identity-top-row">
@@ -90,7 +100,9 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
                     const target = ownedSpaces.find((s) => s.dotName === e.target.value);
                     if (!target) return;
                     setLocalMsg(t('hero.switchingSpace', { dotName: target.dotName }));
-                    void onSwitchOwnedSpace(target).then(() => setLocalMsg(t('hero.switchedSpace', { dotName: target.dotName })));
+                    void onSwitchOwnedSpace(target).then((switched) =>
+                      setLocalMsg(switched ? t('hero.switchedSpace', { dotName: target.dotName }) : null)
+                    );
                   }}
                 >
                   {ownedSpaces.map((s) => (
@@ -225,6 +237,11 @@ export const MySpaceHeroCard: React.FC<MySpaceHeroCardProps> = ({
               {t('action.collapse')}
             </button>
           </div>
+          {controller?.adapter.mode === 'host' && (
+            <button type="button" className="btn-primary-sm" disabled={openingPocket} onClick={() => void handleAddPocketCard()}>
+              {t('hero.addPocket')}
+            </button>
+          )}
           <pre>{pocketReceipt.jsonPreview}</pre>
         </div>
       )}

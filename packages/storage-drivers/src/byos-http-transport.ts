@@ -162,6 +162,7 @@ export async function uploadBlobOverByosHttp(
     onProgress?.(20, '正在直传文件至自有存储...');
     const putRes = await putObjectToR2S3({
       creds: s3Creds, objectKey, body: source, contentType: mimeType || 'application/octet-stream', publicUri: fallbackUri,
+      ...(ctrl?.signal ? { signal: ctrl.signal } : {}),
     });
     if (putRes.ok) onProgress?.(100, '上传完成！');
     return putRes;

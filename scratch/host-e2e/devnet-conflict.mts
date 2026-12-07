@@ -1,4 +1,4 @@
-// Opt-in: vite-node --script scratch/host-e2e/devnet-conflict.mts --write-devnet
+// Opt-in: vite-node --script scratch/host-e2e/devnet-conflict.mts --write-fork
 // Uses a fresh QA subdomain and the project's built-in test signer, never a user space.
 import assert from 'node:assert/strict';
 import { createClient } from 'polkadot-api';
@@ -13,8 +13,20 @@ function unwrap<T>(result: Result<T>, step: string): T {
   return result.value;
 }
 
-assert(process.argv.includes('--write-devnet'), 'Explicit --write-devnet is required');
-const rpc = 'wss://sys.turboflakes.io/asset-hub-paseo';
+const fork = process.argv.includes('--write-fork');
+assert(fork !== process.argv.includes('--write-devnet'), 'Choose exactly one of --write-fork or --write-devnet');
+if (fork) {
+  const response = await fetch('http://127.0.0.1:8974', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'rpc_methods', params: [] }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  const methods = (await response.json()).result?.methods;
+  assert(response.ok && Array.isArray(methods) && methods.includes('dev_newBlock'), 'Expected a local Chopsticks fork on port 8974');
+}
+const target = fork ? 'local Asset Hub fork' : 'Devnet';
+const rpc = fork ? 'ws://127.0.0.1:8974' : 'wss://sys.turboflakes.io/asset-hub-paseo';
+console.log(`Connecting conflict test to ${target}`);
 const clients = [createClient(getWsProvider(rpc)), createClient(getWsProvider(rpc))] as const;
 const [a, b] = clients.map((client) => new SocialHubController(new HostSdkAdapter(null, client))) as [SocialHubController, SocialHubController];
 const label = `qa-sync-${Date.now().toString(36)}`;
@@ -44,7 +56,7 @@ try {
     assert.equal(signer.address, account);
   }
   assert.equal(await readPointer(a), undefined, 'QA subdomain must be unused');
-  console.log(`Isolated Devnet fixture: ${dotName}`);
+  console.log(`Isolated ${target} fixture: ${dotName}`);
   const baseline = unwrap(await a.bindSubnameAndActivateSpace({ subLabel: label, driverType: 'r2', profile: { displayName: 'DotVerse QA', bio: 'Synthetic Devnet test', theme: 'serif-light', interests: [] } }), 'bind QA space');
   await verifyPublished(b, baseline.snapshot.manifestUri, baseline.snapshot.manifest);
 

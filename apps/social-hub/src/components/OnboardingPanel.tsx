@@ -21,7 +21,7 @@ interface OnboardingPanelProps {
   readonly initialCreateMode?: 'subname' | 'standalone';
   readonly onByosChanged: (next: UserByosStorageSettingsV1) => void;
   readonly onSpaceUpdated: (manifest: SpaceManifestV1) => void;
-  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<boolean>;
   readonly onEditItem: (entry: ContentIndexEntryV1) => void;
   readonly onNavigateTab: (tab: HubTab) => void;
   readonly onOpenSpaceInApp: (dotName: string) => void;
@@ -37,15 +37,9 @@ export const OnboardingPanel: React.FC<OnboardingPanelProps> = ({
   const [subLabel, setSubLabel] = useState('alice');
   const [displayName, setDisplayName] = useState(activeManifest?.profile.displayName ?? 'Alice');
   const [bio, setBio] = useState(() => activeManifest?.profile.bio ?? t('space.defaultBio'));
-  const [interestsInput, setInterestsInput] = useState(
-    activeManifest?.profile.interests.join(', ') ?? 'philosophy, cognitive-science, polkadot, local-first, books'
-  );
-  const [readingNowInput, setReadingNowInput] = useState(
-    activeManifest?.profile.readingNow?.join('; ') ?? 'Thinking, Fast and Slow'
-  );
-  const [driverType, setDriverType] = useState<StorageDriverType>(
-    byosSettings?.driverType ?? activeManifest?.storageConfig.primaryDriver ?? 'r2'
-  );
+  const [interestsInput, setInterestsInput] = useState(activeManifest?.profile.interests.join(', ') ?? 'philosophy, cognitive-science, polkadot, local-first, books');
+  const [readingNowInput, setReadingNowInput] = useState(activeManifest?.profile.readingNow?.join('; ') ?? 'Thinking, Fast and Slow');
+  const [driverType, setDriverType] = useState<StorageDriverType>(byosSettings?.driverType ?? activeManifest?.storageConfig.primaryDriver ?? 'r2');
   const [theme, setTheme] = useState<SpaceTheme>(activeManifest?.profile.theme ?? 'serif-light');
   const [standaloneDot, setStandaloneDot] = useState(() => `alicespace${Math.floor(10 + (Date.now() % 89))}.dot`);
   const [editingProfile, setEditingProfile] = useState(!activeManifest);
@@ -56,7 +50,16 @@ export const OnboardingPanel: React.FC<OnboardingPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => { setCreateMode(initialCreateMode); }, [initialCreateMode]);
-  useEffect(() => { setEditingProfile(!activeManifest); }, [activeManifest?.dotName]);
+  useEffect(() => {
+    setEditingProfile(!activeManifest);
+    if (!activeManifest) return;
+    const dotParts = activeManifest.dotName.split('.');
+    if (dotParts.length >= 3 && dotParts[0]) setSubLabel(dotParts[0]);
+    setDisplayName(activeManifest.profile.displayName); setBio(activeManifest.profile.bio);
+    setInterestsInput(activeManifest.profile.interests.join(', '));
+    setReadingNowInput(activeManifest.profile.readingNow?.join('; ') ?? '');
+    setTheme(activeManifest.profile.theme); setDriverType(byosSettings?.driverType ?? activeManifest.storageConfig.primaryDriver);
+  }, [activeManifest?.dotName, activeManifest?.updatedAt]);
 
   const parentSuffix = controller.adapter.mode === 'host' ? `.${CANONICAL_HUB_DOMAIN}` : '.yourapp.dot';
   const labelValidation = validateStandaloneDotLabel(standaloneDot, true);

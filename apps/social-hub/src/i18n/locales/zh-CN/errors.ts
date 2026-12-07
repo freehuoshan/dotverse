@@ -78,6 +78,7 @@ export const zhCNErrors = {
   'err.fallback.INVALID_SCHEMA': '数据格式校验失败：{detail}',
   'err.fallback.PERMISSION_DENIED_BY_USER': '您已拒绝外部域名权限：{detail}',
   'err.fallback.VERSION_CONFLICT': '检测到多设备版本冲突：{detail}',
+  'err.spaceSwitchPending': '当前空间还有未同步的修改，请先同步到链上，再切换空间。',
   'err.fallback.MIGRATION_BLOCKED': '迁移预检拦截：{detail}',
   'err.urlInvalid': '外部网关地址格式无效，请检查是否以 https:// 开头',
   'err.urlUnsafe': '外部网关地址禁止包含用户名或密码',

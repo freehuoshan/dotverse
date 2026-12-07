@@ -36,27 +36,40 @@ export async function probeByosDriverConnection(params: {
   if (!probe.ok) return probe;
 
   if (params.driverType === 'r2' && typeof globalThis.fetch === 'function') {
-    try {
-      const pubResp = await globalThis.fetch(probe.value.uri, {
-        method: 'GET',
-        cache: 'no-store',
-        ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-          ? { signal: AbortSignal.timeout(8_000) }
-          : {}),
-      });
-      if (!pubResp.ok) {
-        await params.deleteProbeUri(probe.value.uri).catch(() => null);
+    let lastStatus: number | null = null;
+    let lastCause: unknown = null;
+    let readOk = false;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const pubResp = await globalThis.fetch(probe.value.uri, {
+          method: 'GET',
+          cache: 'no-store',
+          ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+            ? { signal: AbortSignal.timeout(8_000) }
+            : {}),
+        });
+        if (pubResp.ok) { readOk = true; break; }
+        lastStatus = pubResp.status;
+        lastCause = null;
+        if (pubResp.status !== 404 && pubResp.status < 500) break;
+      } catch (cause) {
+        lastCause = cause;
+        lastStatus = null;
+      }
+      if (attempt < 3) await new Promise((r) => setTimeout(r, attempt * 600));
+    }
+    if (!readOk) {
+      await params.deleteProbeUri(probe.value.uri).catch(() => null);
+      if (lastStatus !== null) {
         return appErr(
           'STORAGE_FETCH_FAILED',
-          `R2 写入成功但公开域名读取返回 HTTP ${pubResp.status}：请确认 R2 桶已开启 Public Development URL (*.r2.dev)`
+          `R2 写入成功但公开域名读取返回 HTTP ${lastStatus}：请确认 R2 桶已开启 Public Development URL (*.r2.dev)`
         );
       }
-    } catch (cause) {
-      await params.deleteProbeUri(probe.value.uri).catch(() => null);
       return appErr(
         'STORAGE_FETCH_FAILED',
         'R2 写入成功但无法通过公开域名读取：请核对 *.r2.dev/ 公开访问地址',
-        cause
+        lastCause
       );
     }
   }

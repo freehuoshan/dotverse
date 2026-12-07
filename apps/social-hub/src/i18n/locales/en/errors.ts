@@ -80,6 +80,7 @@ export const enErrors: Record<keyof typeof zhCNErrors, string> = {
   'err.fallback.INVALID_SCHEMA': 'Validation error: {detail}',
   'err.fallback.PERMISSION_DENIED_BY_USER': 'External domain permission denied: {detail}',
   'err.fallback.VERSION_CONFLICT': 'Multi-device version conflict detected: {detail}',
+  'err.spaceSwitchPending': 'Sync the current space’s changes to the chain before switching spaces.',
   'err.fallback.MIGRATION_BLOCKED': 'Migration pre-flight blocked: {detail}',
   'err.urlInvalid': 'Invalid external gateway URL; make sure it starts with https://',
   'err.urlUnsafe': 'External gateway URL must not embed credentials',

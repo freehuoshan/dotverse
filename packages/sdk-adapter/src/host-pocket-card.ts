@@ -1,10 +1,14 @@
 import { appErr, ok, type AppError, type Result, type SpaceManifestV1 } from '@research/shared-types';
-import { getPocketManager, isInsideContainerSync } from '@parity/product-sdk-host';
+import { getHostLocalStorage, isInsideContainerSync, navigateTo } from '@parity/product-sdk-host';
 import {
   androidLimits,
   validateFace,
   type RendererNode,
 } from '@parity/product-sdk-renderer';
+import { CANONICAL_HUB_DOMAIN } from './dotns-utils.js';
+
+export const KNOWLEDGE_CARD_ID = 'dotverse-space-card';
+export const KNOWLEDGE_CARD_STORAGE_KEY = 'dotverse:pocket:space-card:v1';
 
 export interface PocketCardValidationReceipt {
   readonly cardId: string;
@@ -53,7 +57,7 @@ export function buildDotVersePocketCardFace(
     .join(' / ')
     .slice(0, 64);
   const driverLabel = manifest.storageConfig.primaryDriver.toUpperCase();
-  const itemCount = manifest.items.length;
+  const itemCount = manifest.items.filter((item) => item.visibility === 'public').length;
   const popBadge = manifest.personhoodVerified ? 'PoP Verified' : 'Trial Reader';
 
   const face: RendererNode = {
@@ -110,7 +114,7 @@ export function buildDotVersePocketCardFace(
   const verdict = validateFace(jsonPreview, { host: androidLimits });
 
   return {
-    cardId: 'dotverse-space-card',
+    cardId: KNOWLEDGE_CARD_ID,
     dotName,
     face,
     jsonPreview,
@@ -122,8 +126,7 @@ export function buildDotVersePocketCardFace(
 }
 
 /**
- * F-25: Validate and sync the user's `.dot` Pocket Knowledge Card with Polkadot App's
- * Pocket Manager (`getPocketManager()` from `@parity/product-sdk-host`).
+ * F-25: Build the preview without writing or displaying anything in the host.
  */
 export async function syncPocketKnowledgeCard(
   manifest: SpaceManifestV1
@@ -135,19 +138,24 @@ export async function syncPocketKnowledgeCard(
       `Pocket card face failed androidLimits validation (${receipt.errorCount} errors, ${receipt.warningCount} warnings)`
     );
   }
-  let hostSynced = false;
-  if (isInsideContainerSync()) {
-    try {
-      const pocket = await Promise.race([
-        getPocketManager().catch(() => null),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
-      ]);
-      if (pocket) {
-        hostSynced = true;
-      }
-    } catch {
-      // Optional Pocket capability in desktop host
-    }
+  return ok(receipt);
+}
+
+/** Stage the validated face for the worker and let the native host handle consent. */
+export async function requestPocketKnowledgeCard(manifest: SpaceManifestV1): Promise<Result<void, AppError>> {
+  if (!isInsideContainerSync()) return appErr('HOST_UNAVAILABLE', 'Pocket requires the Polkadot App');
+  const receipt = await syncPocketKnowledgeCard(manifest);
+  if (!receipt.ok) return receipt;
+  try {
+    const storage = await getHostLocalStorage();
+    if (!storage) return appErr('HOST_UNAVAILABLE', 'Pocket local storage unavailable');
+    await storage.writeString(KNOWLEDGE_CARD_STORAGE_KEY, JSON.stringify(receipt.value.face));
+    const url = new URL('polkadotapp://pocket/add');
+    url.searchParams.set('product', CANONICAL_HUB_DOMAIN);
+    url.searchParams.set('card', KNOWLEDGE_CARD_ID);
+    const nav = await navigateTo(url.href);
+    return nav.ok ? ok(undefined) : appErr('HOST_UNAVAILABLE', nav.error.message, nav.error);
+  } catch (cause) {
+    return appErr('HOST_UNAVAILABLE', 'Could not open Pocket', cause);
   }
-  return ok({ ...receipt, hostSynced });
 }

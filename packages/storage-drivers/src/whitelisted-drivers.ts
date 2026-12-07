@@ -234,19 +234,23 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
       (cleanUri.startsWith('https://arweave.net/') && cleanUri.slice('https://arweave.net/'.length).includes('/'));
 
     if (!isPlaceholderTrialUri && cleanUri.startsWith('https://') && typeof globalThis.fetch === 'function') {
-      try {
-        const timeoutMs = cleanUri.includes('script.google.com') ? 8000 : 4500;
-        const resp = await globalThis.fetch(cleanUri, {
-          method: 'GET', headers: { Accept: 'application/json' }, redirect: 'follow',
-          ...(expectedHash || options?.fresh ? { cache: 'no-store' as RequestCache } : {}),
-          ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
-        });
-        if (resp.ok) {
-          const text = await resp.text();
-          writePersistentGatewayCache(cleanUri, text);
-          return ok(JSON.parse(text) as T);
-        }
-      } catch { /* Fall back to legacy on-chain mirror if present */ }
+      const timeoutMs = cleanUri.includes('script.google.com') ? 8000 : 4500;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        try {
+          const resp = await globalThis.fetch(cleanUri, {
+            method: 'GET', headers: { Accept: 'application/json' }, redirect: 'follow',
+            ...(expectedHash || options?.fresh ? { cache: 'no-store' as RequestCache } : {}),
+            ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+          });
+          if (resp.ok) {
+            const text = await resp.text();
+            writePersistentGatewayCache(cleanUri, text);
+            return ok(JSON.parse(text) as T);
+          }
+          if (resp.status < 500 || attempt >= 2) break;
+        } catch { if (attempt >= 2) break; }
+        await new Promise((r) => setTimeout(r, 400));
+      }
     }
 
     if (this.credentials?.onChainMirror) {
@@ -284,15 +288,7 @@ export class WhitelistedGatewayDriver implements ExternalContentStorageDriver {
   }
 }
 
-export function createArweaveDriver(gatewayPrefix = 'https://arweave.net/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver {
-  return new WhitelistedGatewayDriver('arweave', gatewayPrefix, credentials);
-}
-export function createIpfsDriver(gatewayPrefix = 'https://gateway.pinata.cloud/ipfs/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver {
-  return new WhitelistedGatewayDriver('ipfs', gatewayPrefix, credentials);
-}
-export function createR2Driver(gatewayPrefix = 'https://pub-demo.r2.dev/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver {
-  return new WhitelistedGatewayDriver('r2', gatewayPrefix, credentials);
-}
-export function createGoogleDriveDriver(gatewayPrefix = 'https://script.google.com/macros/s/demo/exec', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver {
-  return new WhitelistedGatewayDriver('gdrive', gatewayPrefix, credentials);
-}
+export function createArweaveDriver(gatewayPrefix = 'https://arweave.net/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver { return new WhitelistedGatewayDriver('arweave', gatewayPrefix, credentials); }
+export function createIpfsDriver(gatewayPrefix = 'https://gateway.pinata.cloud/ipfs/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver { return new WhitelistedGatewayDriver('ipfs', gatewayPrefix, credentials); }
+export function createR2Driver(gatewayPrefix = 'https://pub-demo.r2.dev/', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver { return new WhitelistedGatewayDriver('r2', gatewayPrefix, credentials); }
+export function createGoogleDriveDriver(gatewayPrefix = 'https://script.google.com/macros/s/demo/exec', credentials?: GatewayCredentialsConfig): WhitelistedGatewayDriver { return new WhitelistedGatewayDriver('gdrive', gatewayPrefix, credentials); }

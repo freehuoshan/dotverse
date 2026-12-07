@@ -36,17 +36,24 @@ async function main() {
     process.exit(2);
   }
   const targets = await targetsResp.json();
-  const target =
-    targets.find((t) => t.url && !t.url.startsWith('file://') && t.url.includes(TARGET_MATCH) && t.webSocketDebuggerUrl) ??
-    targets.find((t) => t.url && t.url.includes(TARGET_MATCH) && t.webSocketDebuggerUrl) ??
-    targets.find((t) => t.url && t.url.includes('127.0.0.1:5173') && t.webSocketDebuggerUrl);
-  if (!target) {
-    console.error('[qa-patrol] No matching DotVerse webview/page target found:', targets.map((t) => t.url));
+  const candidates = targets.filter((t) => t.url && !t.url.startsWith('file://') && t.url.includes(TARGET_MATCH) && t.webSocketDebuggerUrl);
+  let target;
+  let ws;
+  for (const candidate of candidates) {
+    const connection = new WebSocket(candidate.webSocketDebuggerUrl);
+    try {
+      await new Promise((res, rej) => { connection.onopen = res; connection.onerror = rej; });
+      const visible = await cdpCall(connection, 0, 'Runtime.evaluate', {
+        expression: 'document.visibilityState === "visible"', returnByValue: true,
+      });
+      if (visible.result?.value === true) { target = candidate; ws = connection; break; }
+    } catch { /* Target may have closed during selection. */ }
+    connection.close();
+  }
+  if (!target || !ws) {
+    console.error('[qa-patrol] No visible DotVerse target. Bring the matching app tab to the foreground:', TARGET_MATCH);
     process.exit(2);
   }
-
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 
   const consoleErrors = [];
   const exceptions = [];
@@ -77,6 +84,7 @@ async function main() {
   });
 
   await cdpCall(ws, seq++, 'Runtime.enable');
+  await cdpCall(ws, seq++, 'Log.clear');
   await cdpCall(ws, seq++, 'Log.enable');
 
   const tabResults = [];
@@ -135,13 +143,22 @@ async function main() {
     // Tab 1 (My Space): toggle storage sovereignty drawer open/closed if present
     if (tab.idx === 1) {
       const toggled = await evalJs(`(() => {
-        const btn = [...document.querySelectorAll('button')].find(b => /存储主权|Storage|配置|Configure|收起|Collapse/i.test(b.textContent || ''));
-        if (!btn) return false;
+        const btn = document.querySelector('.sovereignty-actions > button');
+        const probe = () => Boolean(document.querySelector('[data-testid="test-storage-btn"]'));
+        if (!btn) return null;
+        const before = probe();
         btn.click();
-        btn.click();
-        return true;
+        return before;
       })()`);
-      interactionChecks.push({ check: 'space.storageToggle', ok: true, toggled });
+      const roundTrip = toggled == null ? null : await evalJs(`(async () => {
+        const btn = document.querySelector('.sovereignty-actions > button');
+        const probe = () => Boolean(document.querySelector('[data-testid="test-storage-btn"]'));
+        const changed = probe() !== ${JSON.stringify(toggled)};
+        btn.click();
+        await new Promise(resolve => setTimeout(resolve, 40));
+        return changed && probe() === ${JSON.stringify(toggled)};
+      })()`);
+      interactionChecks.push({ check: 'space.storageToggle', ok: roundTrip === true });
     }
 
     // Tab 2 (Studio): cycle all 3 modes (Essay / Post / Video) + preview toggle + visibility select
@@ -161,37 +178,55 @@ async function main() {
 
     // Tab 3 (Circles): click circles & test byte counter with Chinese input (restoring empty, never sending!)
     if (tab.idx === 3) {
+      for (let attempt = 0; attempt < 12; attempt++) {
+        if (await evalJs(`Boolean(document.querySelector('.circle-item'))`)) break;
+        await sleep(500);
+      }
       const circlesRes = await evalJs(`(() => {
         const items = [...document.querySelectorAll('.circle-item')];
         if (items[1]) items[1].click();
         if (items[0]) items[0].click();
         const input = document.querySelector('.chat-input-row input');
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        let byteText = '';
+        const button = document.querySelector('.chat-input-row button[type="submit"]');
+        let byteText = '', disabledOverLimit = false;
         if (input && setter) {
           setter.call(input, '测试中文UTF8字节计数');
           input.dispatchEvent(new Event('input', { bubbles: true }));
           byteText = document.querySelector('.byte-count')?.textContent?.trim() || '';
+          setter.call(input, '中'.repeat(512));
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          disabledOverLimit = button?.disabled === true;
           setter.call(input, '');
           input.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        return { circlesCount: items.length, byteText };
+        return { circlesCount: items.length, byteText, disabledOverLimit };
       })()`);
-      interactionChecks.push({ check: 'circles.switchAndByteCounter', ...circlesRes, ok: true });
+      interactionChecks.push({ check: 'circles.switchAndByteCounter', ...circlesRes,
+        ok: circlesRes?.circlesCount > 0 && /^[1-9]\d*B\/512B$/.test(circlesRes.byteText) && circlesRes.disabledOverLimit });
     }
   }
 
   // Global round-trip: toggle theme & locale and restore original values
-  const globalCheck = await evalJs(`(() => {
+  const globalCheck = await evalJs(`(async () => {
+    const wait = () => new Promise(resolve => setTimeout(resolve, 40));
     const themeBefore = document.documentElement.getAttribute('data-theme');
-    const themeBtn = document.querySelector('[aria-label*="主题"], [aria-label*="theme" i], .theme-toggle-btn');
-    if (themeBtn) { themeBtn.click(); themeBtn.click(); }
-    const themeAfter = document.documentElement.getAttribute('data-theme');
-    const locBtn = document.querySelector('.locale-switcher button, [aria-label*="语言"], [aria-label*="language" i]');
-    if (locBtn) { locBtn.click(); locBtn.click(); }
-    return { themeRestored: themeBefore === themeAfter, hasThemeBtn: Boolean(themeBtn), hasLocaleBtn: Boolean(locBtn) };
+    const themeBtn = document.querySelector('[data-testid="theme-toggle-btn"]');
+    const locale = document.querySelector('[data-testid="locale-select"]');
+    if (!themeBtn || !locale) return { themeRestored: false, localeRestored: false };
+    themeBtn.click(); await wait();
+    const themeChanged = themeBefore !== document.documentElement.getAttribute('data-theme');
+    themeBtn.click(); await wait();
+    const langBefore = document.documentElement.lang;
+    const currentLocale = locale.value;
+    const select = (value) => { locale.value = value; locale.dispatchEvent(new Event('change', { bubbles: true })); };
+    select(currentLocale === 'en' ? 'zh-CN' : 'en'); await wait();
+    const localeChanged = langBefore !== document.documentElement.lang;
+    select(currentLocale); await wait();
+    return { themeChanged, localeChanged, themeRestored: themeBefore === document.documentElement.getAttribute('data-theme'), localeRestored: langBefore === document.documentElement.lang };
   })()`);
-  interactionChecks.push({ check: 'global.themeAndLocaleRoundTrip', ...globalCheck, ok: globalCheck?.themeRestored !== false });
+  interactionChecks.push({ check: 'global.themeAndLocaleRoundTrip', ...globalCheck,
+    ok: Boolean(globalCheck?.themeChanged && globalCheck.themeRestored && globalCheck.localeChanged && globalCheck.localeRestored) });
 
   await clickNav(0);
 
@@ -217,6 +252,8 @@ async function main() {
     passed:
       exceptions.length === 0 &&
       consoleErrors.length === 0 &&
+      networkFailures.length === 0 &&
+      tabResults.length === 4 &&
       tabResults.every((t) => (t?.overflowPx ?? 0) <= 2) &&
       interactionChecks.every((c) => c.ok !== false),
   };

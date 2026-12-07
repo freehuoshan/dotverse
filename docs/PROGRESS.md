@@ -6,13 +6,13 @@
 
 ## 1. 当前状态概览（Current Status）
 
-* **当前所处阶段：** **`v2.1.4` 已原地发布至线上 `dotversehub30.dot` 并通过 macOS + Linux + Android 三端实机跨设备 R2 加密保险箱联调**（修复已有本地缓存设备刷新时不比对链上新 `manifestUri` 导致未自动拉取他端加密保险箱、以及冲突 `Merge` 未先解密远端保险箱导致被 `pub-demo.r2.dev` 覆写抹除的缺陷）。M1–M3 的 25/25 项核心功能是历史验收基线：
+* **当前所处阶段：** **`v2.1.7` 已原地发布至 `dotversehub30.dot`，历史三端实机联调 11/11 通过。** 本地最新 Git 标签仍是 `v2.1.4`，线上 `v2.1.7` 对应变更尚在工作区；`v2.1.8` 当前候选包含多空间待同步保护、草稿恢复和社群目录重试，尚未上线。最新复核见第 27 节。M1–M3 的 25/25 项核心功能是历史验收基线：
   * **M1（`v0.7.0`）：** 单域名收敛（`dotversehub30.dot`）、真实 Cloudflare R2 / Pinata IPFS / Arweave BYOS 直传与一键存储搬家、8KB 体验上限与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复；
   * **M2（`v0.8.0`）：** `@parity/product-sdk-individuality` People Chain PoP 状态读取、Ring-VRF 上下文别名、Host `deriveEntropy` 真 X25519 私钥与链上社群成员公钥目录动态端到端加密、`StatementStoreAllowance` 跨节点 P2P；
   * **M3（`v0.9.0`）：** 创作者一键批量导入本地 Markdown / Obsidian 笔记包（YAML Frontmatter 解析 + 仅 1 笔链上目录轻指针更新）、结构化书单（`book_list`）、图文媒体动态（`media_post`）、仅作者私钥可解的 `private` 自加密模式、`SpaceManifestV1.signature` 密码学验签与 `manifest.circles` 自动同步、`redirectTo` 旧域重定向横幅与跳转、发现广场关注订阅（`acct:<ss58>:following-dots`）与分页、`AgentDiscoveryFeedV1` AI Agent 发现索引导出，以及 `@parity/product-sdk-renderer` `androidLimits` 零错误校验的 Polkadot App Pocket 个人 `.dot` 知识名片卡！
 * **Products Devnet 线上唯一规范基础设施凭证（单域名架构，严禁新建编号域名）：**
   * **唯一规范域名：** `dotversehub30.dot`（同时承载主应用、子域名只读空间 `?space=` / `#<name>.dot`，以及作为独立 `.dot` 域名的共享零续费内容哈希源）
-    * **Bulletin Chain 最新线上根 CID (`v2.1.4`, `appVersion: [2, 1, 4]`):** `bafybeif6aitbkzfuwishlg5ejmitvngmzvbpnnzzek5abjeashfzl64f4u`（Bulletin Block `1838549`，P2P `185ms`；主域 DotNS @ Asset Hub Block `16322565`；主域与应用子域独立回读一致，`executable.appVersion=[2,1,4]`；macOS 与 Linux Desktop `0.1.5` 双端实机自动拉取 `/assets/index-CPTBtY50.js` 并实测跨设备自动解密恢复真实 R2 S3 配置，`qa:patrol` 0 异常/0 控制台错误全绿；详见下文第 20 节发布回执）。
+    * **Bulletin Chain 最新线上根 CID (`v2.1.7`, `appVersion: [2, 1, 7]`):** `bafybeiezmksxhlbdjhuij2zhk335tpk2q4g6cpvowoobttjfksk4xx6bxu`（Bulletin Block `1842025`，P2P `217ms`；主域 DotNS @ Asset Hub Block `16330188`；`app.dotversehub30.dot` `executable.appVersion=[2,1,7]`；macOS 与 Linux Desktop `0.1.5` 双端实机自动拉取 `/assets/index-D6545wba.js`，实机 11/11 跨设备联调全绿 + `qa:patrol` 0 异常/0 控制台错误全绿；详见下文第 21 节发布回执）。
     * **Cloudflare R2 一键配置无状态 Worker（`v1.7.2` 已线上生效）：** `https://dotverse-r2-provisioner.free-huoshan.workers.dev/provision-r2`（`Version ID: 8ee696ac-1899-48ce-bb1c-a233b05586c8`，支持 3 步并行幂等调用、`cfut_`/`cfat_` 双令牌、camelCase R2 CORS 与 CORS-safe 异常处理；配套客户端零预检分步重试与新建桶 S3 探针重试已随 `v1.7.2` 发布至 `dotversehub30.dot`）
     * **Devnet Web 网关地址：** `https://dotversehub30.dev-dot.li`（子域名只读空间：`https://dotversehub30.dev-dot.li/#<subname>.dotversehub30.dot`；Host 内：`https://dotversehub30.dot/?space=<subname>.dotversehub30.dot`）
     * **域名链上所有者（用户手机钱包）：** `5FvErN9YQVAnetebpku8fce1FFMrLBc6r3qiuqpwrtuXF4Qc` (`0x58ac3103dcc9fa426fe4b04b06980c9038ec67cf`)
@@ -21,7 +21,7 @@
   * **共享 Product Icon CID：** `bafk2bzaceaocc46iy4i4xldossa4llzw64r2xofuw4xy5da7o5qxyij2bhc5e`
   * **旧包与旧域名清理：** `apps/space-template` 与 `dotversespace30.dot` 已彻底移除/退役。
 * **本地守护进程状态：**
-  * 本次进度复核未检测到 `http://127.0.0.1:5173/` 服务或 Desktop 的 `9222` 调试端点。
+  * 2026-11-30：Linux Polkadot Desktop `0.1.5` 的 `9222` 可达，应用 WebView 正在加载 `v2.1.7` 的 `/assets/index-D6545wba.js`；ADB 可见 Redmi K30 5G，本轮未跑 Android 交互。
 
 ---
 
@@ -236,3 +236,172 @@
   - **Bulletin Chain：** Root CID `bafybeif6aitbkzfuwishlg5ejmitvngmzvbpnnzzek5abjeashfzl64f4u`，Block `1838549`（tx `0x541cd58a590508d1ae29cb52f595cf0add8c45ecf84e6ca798abe0fe175e4ed8`），**P2P retrieval `✓ (185ms)`**。
   - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16322565`（tx `0x548833393cb332051d94ca86a56bbcdb6df09ca17f906e49b877da47531c21e3`）；`app.dotversehub30.dot` 原子更新 tx `0xe201a09a645a424b151abe678c63cb034fae0c17cbcc349d5c40d4bd3262c946`；`dotns` 独立回读双域一致且 `executable.appVersion=[2,1,4]`，公开网关 `HTTP/2 200`。
   - **macOS + Linux + Android 三端实机闭环验证：** macOS 与 Linux 双端 Polkadot Desktop `0.1.5` 均自动拉取 `/assets/index-CPTBtY50.js`（`v2.1.4`）；macOS 签发同步 `seq=6` 含 `encryptedByosVault` 清单至真实 R2（`210c95fa...`）并更新 Asset Hub（真实 R2 探针 `ok: true, 3083ms`）；Linux 重载 `polkadot://app.dotversehub30.dot/` 后自动快进同步至 `seq=6`、弹出 `🔐 Auto-decrypted and restored your cross-device storage config (R2)` 提示条并自动切换至 `isByosLive: true`（`https://pub-83c64692e285413496f22ba45846a744.r2.dev/`），实测通过 R2 SigV4 写入鉴权，`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误（报告：`reports/desktop-qa-patrol-1795845055860.json`）。
+
+## 21. 2026-11-28 `v2.1.5` ~ `v2.1.7` 全功能三端实机自动化联调与 12 项核心缺陷根治（11/11 全绿收官）
+
+- **根治缺陷清单：**
+  1. **R2 单传视频 `HTTP 411 Length Required`（`packages/storage-drivers/src/r2-s3-sigv4.ts`）：** `putObjectToR2S3` 将 `File`/`Blob` 转为 `Uint8Array<ArrayBuffer>` 保证显式 `Content-Length`，支持 `AbortSignal` 立即取消，并升级为 6 次递增退避重试（`250/500/800/1100/1500ms`）。
+  2. **R2 大视频分片冷连接瞬断（`r2-s3-multipart.ts`、`r2-multipart-upload.ts`、`byos-connection-probe.ts`、`whitelisted-drivers.ts`）：** 分片阈值/片大小降为 `8 MiB`（符合 S3 5 MiB 下限），为 `InitiateMultipartUpload` (`POST ?uploads=`)、`UploadPart`、`CompleteMultipartUpload` (`POST ?uploadId=`) 全部补齐 6 次退避重试，同时为 R2 公开探针 `GET` 与 `getJson` 补齐瞬断自动重试。
+  3. **Polkadot Statement Store 跨设备群聊失效与多设备去重碰撞（`packages/sdk-adapter/src/host-statement-adapter.ts`）：** 修复 `expiry` 为 64 位 `(unixSeconds << 32n) | seq`（根治 `alreadyExpired`）；先直发免配额弹窗阻塞（仅失败时按需请求 `StatementStoreAllowance`）；改为完整 `stmt.data` 去重 + 随机 31 位起始 `seqCounter` + 断线自动重订/重试，实测 Linux ↔ macOS 双向群聊 **3.6s** 送达。
+  4. **多空间切换误删原空间 R2 清单（`pending-chain-sync.ts`、`multi-space-ops.ts`、`space-storage-ops.ts`、`hub-controller.ts`、`m3-space-ops.ts`）：** `markManifestSyncedOnChain` 新增 `preservePreviousSyncedUri` 与 `activeDotName` 同域校验，切换/恢复空间严禁删除前空间清单，杜绝 `jon2343 ↔ jon123` 切换丢失清单。
+  5. **跨设备存储切换/迁移传播与顺序修复（`vault-sync-helper.ts`、`local-first-engine.ts`、`manifest-conflict.ts`、`multi-space-ops.ts`、`conflict-ops.ts`、`space-storage-ops.ts`）：** 搬家时以目标 `targetByosSettings` 签入新保险箱并在发链上交易前先落盘待同步状态；跨设备快进/冲突合并/多空间切换按 `if-newer` / `always-if-different` 自动更新本机 BYOS 凭据。
+  6. **跨设备删长文清理嵌入图片 & UI/发现页修复（`remote-cleanup.ts`、`discovery-matcher.ts`、`OnboardingPanel.tsx`、`CirclesPanel.tsx`、`StudioEditorPanel.tsx`、`host-circle-ops.ts`）：** 删除他端长文时回读远端文章一并清理嵌入 R2 图片；发现广场 50+ 空间搜索置顶匹配域并按 `${uri}#${updatedAt}` 版本缓存；编辑资料面板随空间切换同步字段；社群面板显示已加入状态与含线缆封装的 512B 精确计数。
+- **验收门禁与线上发布回执（`v2.1.7`，`dotversehub30.dot`，2026-11-28）：**
+  - **本地门禁：** `npm run verify:local` **99/99** + `0.29.0` Rust-WASM Host E2E **4/4（6.4s）** 全绿，全部源码文件严格 `<= 299` 行。
+  - **Bulletin Chain：** Root CID `bafybeiezmksxhlbdjhuij2zhk335tpk2q4g6cpvowoobttjfksk4xx6bxu`，Block `1842025`（tx `0xed6eb14dacb02ef6e6727711d9e41c8a75423433a6acb4dc071c8797b54d8d35`），**P2P retrieval `✓ (217ms)`**。
+  - **DotNS（Asset Hub）：** 主域 `dotversehub30.dot` Block `16330188`（tx `0x421c44b5ea0cd2721d923f0e0791a58cfa671f9b47b4d609f2d801e1c572b685`）；`app.dotversehub30.dot` `appVersion: [2,1,7]` 最终确认（tx `0xb349f2e1145cf61f5968ac51024020662be4b0966038a6bb9ebda012ebe7d660`），公网网关 `HTTP/2 200`。
+  - **Linux (`9222`) + macOS (`19222`) + Android (`41f95a31`) 三端实机联调矩阵（`11/11` 全绿）：** 双端版本与 R2 探针、PNG+短帖跨端读取与删除 404、长文编辑+跨端删除清理嵌入 PNG、1.5MB 单传视频（HTTP 206 + 删除 404）、10MB 分片视频（HTTP 206 + 删除 404）、私密 E2EE 密文验证与跨端解密、存储守卫+备份+`jon2343↔jon123↔jon2343` 多空间切换、发现广场 13 空间检索、`19` 社群列表 + Linux↔macOS 3.6s 双向实时 Statement Store 群聊、零异常与 Android 运行健康全部通过；已清理全部临时测试 R2 对象；`qa:patrol` 4 页签 `0px` 溢出、5 项交互全 `OK`、`0` 异常、`0` 控制台错误（报告：`reports/desktop-qa-patrol-1795860445947.json`）。
+
+## 22. 2026-11-30 进度复核与多空间待同步保护
+
+- **线上/工作区对齐：** 公开 Devnet 入口 HTTP 200；通过 Linux Desktop `0.1.5` CDP 只读复核线上 WebView 的 `/assets/index-D6545wba.js`。修改前本地工作区构建也得到同名 JS。`main` 为 `42da3f1`（标签 `v2.1.4`），比本地 `origin/main` 跟踪引用超前 10 个提交；后续 `v2.1.7` 变更尚未提交。本轮未修改线上版本、未写链。
+- **本轮完成（`F-14`、`F-23`）：** `apps/social-hub/src/services/multi-space-ops.ts` 的 `switchActiveOwnedSpace` 在加载目标之前和应用目标清单之前检查当前账户的待同步状态，避免覆盖原空间本地清单或重置待同步 URI。`App.tsx` 统一提示先同步，`MySpaceHeroCard.tsx` 仅在切换成功后显示成功消息；右上角与「我的空间」两入口均覆盖。
+- **验证：** `apps/social-hub/test/multi-space-pending-sync.test.ts` 先复现切换错误成功，修复后验证原清单/待同步记录不变，并回读同步后的模拟链指针；`edge-cases-ui-controller.test.ts` 固定 R2 写入响应与无外网的发现页夹具，消除一次 5s 超时（`F-16`）。`npm run verify:local` 构建、类型检查和 **100/100** 测试通过；`DOTVERSE_CHROMIUM_PATH=/usr/bin/google-chrome npm test --prefix scratch/host-e2e` **5/5（8.6s）**，新增 `multi-space-host.spec.mjs` 验证两入口保留待同步短帖、同步后可以切换，使用 `0.29.0` Rust-WASM 内核和模拟链数据。`git diff --check` 与源码 300 行门禁通过。
+- **接续：** 先把现有 `v2.1.7` 发布基线与本轮 `F-14`/`F-23` 修复分别整理入 Git，再为修复候选递增 `appVersion`，原地发布后回读双域 CID、应用版本与 Desktop JS。外域验收 `V-06`（`F-16`/`F-17`）仍需绑定自定义域的 R2 测试桶，`V-07`（`F-18`）仍需真实 Devnet 自定义域卡片；两项未计入本轮通过结果。
+
+## 23. 2026-11-30 `v2.1.8` 候选构建与发布进度
+
+- **候选：** `polkadot-app-deploy.config.ts` 的 `appVersion` 及 `hub-controller.ts` 的诊断版本均递增至 `2.1.8`。恢复 `scripts/deploy-devnet.mjs`：使用 PAD 官方本地预检和 CAR 分块 API，仅检查 `apps/social-hub/dist`，校验规范域名、单一应用、构建入口及每个分块的大小。`npm run verify:local` **100/100**；`0.29.0` Rust-WASM Host **5/5（9.7s）**；入口 JS 为 `/assets/index-D4mbiwah.js`，本地 CAR 11 帧，最大 `922056` 字节。
+- **Bulletin：** PAD `0.24.0` 轮询确认候选根 CID `bafybeigkvciul2jj3ojgzjgksqbftlsc3w76zytbsr5jh6whavbtltylwy` 及全部 12 个块最终确认（Block `1866168`，tx `0x47d6818aa73b5b8633de876b86cba67fd819e37470a595b1f6af4cca8d11e6a4`）。独立 P2P 探针本次未通过；Devnet IPFS 网关 CAR HTTP 200（`3211621` 字节）。
+- **DotNS：** PAD 报告主域已属当前手机签名会话；无交互终端的尝试停在 `Link content`，复查主域仍指向 `v2.1.7`。随后在交互终端重试，Bulletin RPC 分块查询/提交未返回，已中止重试，尚未发起手机签名。发布前主域和 `app.` 子域的 CID 已独立回读一致，`appVersion` 为 `[2,1,7]`。
+- **接续（`VAT-18`；`F-14`、`F-23`）：** Bulletin RPC 恢复后，在交互终端从仓库根目录执行 `npx --no-install pad ./apps/social-hub/dist dotversehub30.dot --env devnet --environment-file scripts/pad-devnet.environments.json --no-transfer-to-signedin-user --js-merkle`，按 `Link content` 提示完成手机签名。随后回读两个域名的 CID 及 `executable`，并复核 Desktop 实际加载的 JS 和入口 HTTP 状态。
+
+## 24. 2026-11-30 三端回归与无需发布的测试路径
+
+- **本轮真机：** Android 原生 WebView 对线上 `v2.1.7` 严格巡检 5/5；Linux Desktop 同版 4/5，社群列表返回 0 条，按钮计数和超限保护仍正常。macOS SSH 未连通。本轮不是三端全功能通过，详细测试矩阵和运行命令见 [THREE_PLATFORM_QA.md](./THREE_PLATFORM_QA.md)。
+- **已修复（`F-13`、`F-19`、`F-20`、`F-23`）：** 「开始写作」恢复自动保存草稿，不再按标题误删同名草稿；空白只能由明确的「新建空白」等操作触发。社群目录增加加载状态、超时、可见错误、重试及诊断记录。巡检改用实际存储抽屉/语言控件并核对状态变化，社群为空或新网络错误不再误判通过。
+- **无需发布的回归门禁：** 构建、类型检查及 **100/100** 本地测试；Rust-WASM Host **9/9（21.0s）**，含移动视口创作、Markdown 导入、备份、社群聊天和异常恢复。Chopsticks `--write-fork` 已验证启动、运行时读取和本地出块；场景绑定阶段超时，业务写入未验收。
+- **发布候选变化：** 含上述修复的新本地入口为 `/assets/index-D_fEaQGp.js`，通过离线发布预检但未上传。第 23 节 Bulletin CID 属于旧候选，不能关联成这次通过本地门禁的包；线上仍是 `v2.1.7`。恢复 macOS CDP 后优先定位 Linux 社群目录，并补三端真签名、存储、密文与 P2P，再决定发布。
+
+## 25. 2026-11-30 Parity PPN 本地发布闭环与 macOS 恢复
+
+- **PPN 本地多链（`F-02`、`F-03`）：** 在 Linux 运行 `@parity/ppn@0.19.1`。`scripts/qa-ppn-health.mjs` 实测 Relay/Asset Hub/People/Bulletin/Web3 Storage **5/5 最终高度增长**；`scripts/qa-ppn-space-registry.mjs --write-local` 在本地块 `17` 部署合约并回读目录指针创建/更新、分页、PoP 社群。
+- **本地分发（`F-04`、`F-22`、`F-24`）：** 最新 `v2.1.8` 只上传到 PPN Bulletin（24 个数据块，CID `bafybeiatgitzqj7jwphoslrgyjp7yvmuy7j5zfugpzqixqqstb2kvj7x74`）。本地 `dotversehub30.testnet` 与 `app.dotversehub30.testnet` 独立回读同 CID，应用 `appVersion=[2,1,8]`；IPFS 入口与 JS HTTP 200 且逐字节匹配，Chromium 成功渲染四页签。线上仍是 `v2.1.7`。
+- **原生三端（`F-19`、`F-20`、`F-23`）：** 使用专用 SSH key 恢复 macOS `19222`。三端同轮核对现网 `v2.1.7`：Android 5/5；Linux、macOS Desktop `0.1.5` 都是 4/5，社群目录为空，其余通过。三端都尚未加载 PPN 构建作为原生宿主应用；Android 当前包不接受 stack 导入深链。后续对接支持 PPN 的宿主并隔离测试配置，同时定位两个 Desktop 的目录失败。端口、测试回执、命令见 [THREE_PLATFORM_QA.md](./THREE_PLATFORM_QA.md)。
+
+## 26. 2026-12-01 TrUAPI 宿主到 PPN 的社群读写
+
+- **`F-02`、`F-03`、`F-19`：** 在 `scratch/host-e2e/{ppn-fixture.tsx,ppn-circle-signing.ts,e2e/ppn-circles-host.spec.mjs}` 加入显式启用的 PPN 集成场景。它校验三个本地节点身份，经 `getHostProvider` 连接真实 Rust-WASM Host；点击社群目录读取本地 `ReviveApi_call`，点击公开建群用宿主测试账号签名，确认最终性，再用独立 RPC 回读社群 ID `0x3a32283ccccc38a1d13a6b07c3839e1e70d3dec69a9a46184a175f7d14225955` 和正确的创建者。
+- **门禁：** `npm run verify:local` **100/100**；`DOTVERSE_PPN_REGISTRY=0x5fbdb2315678afecb367f032d93f642f64180aa3 DOTVERSE_CHROMIUM_PATH=/usr/bin/google-chrome npm test --prefix scratch/host-e2e` **11/11（1.1 分钟）**；PPN 重启保留原数据，五链最终高度复核 **5/5**。应用构建仍为 `index-D_fEaQGp.js`，本轮未发布到公共 Devnet。
+- **下一步（`F-02`、`F-19`、`F-20`）：** 两台 Desktop 在现网社群页停留 36 秒仍为空，Android 和独立 Dwellir RPC 均读取 19 条。用隔离原生宿主构建继续排查链目录读取；三端切入 PPN 仍需能导入本地栈的客户端及本地合约配置。当前 PPN 浏览器夹具不代表原生手机签名或真实链上配额/P2P 验收。[复跑命令与证据](./THREE_PLATFORM_QA.md)。
+
+## 27. 2026-12-01 会话接续复核：三端前台巡检通过，最新候选待发布
+
+- **现场恢复（`F-02`、`F-19`、`F-23`）：** 后续巡检脚本 `scripts/desktop-qa-patrol.mjs` 只选择 `visibilityState === "visible"` 的目标；留存的三份线上 `v2.1.7` 报告（`reports/desktop-qa-patrol-1796093764417.json`、`1796093784423`、`1796093810346`）均 5/5，三端均读到 19 个社群、无新网络错误或控制台错误。这说明前一轮空列表不是持续故障，尚不能仅凭巡检判定根因。工作区 `useCircleDirectory` 已支持回到前台自动重载；`studio-workspace-host.spec.mjs` 新增对应回归覆盖。
+- **候选与证据：** 本次重跑 `npm run verify:local`，构建、类型检查及 **100/100** 测试通过，复现本地 `v2.1.8` 的 `/assets/index-b3PFC_nK.js`。留存 `reports/host-e2e-results.json` 是更新的一轮 **12/12**（66.9s，含 PPN 社群读写和回前台重载）；本次未重跑该套件。现网公开入口 HEAD HTTP 200。已记录的公开 Bulletin CID 与本地 PPN 发布 CID 均属于较早构建，尚无本次候选的发布回执。
+- **接续（`F-14`、`F-19`、`F-23`、`F-24`）：** `main` 仍为 `42da3f1`（`v2.1.4`），较本地 `origin/main` 超前 10 个提交。先核对并分清工作区的线上基线与新修复，再针对 `index-b3PFC_nK.js` 生成新发布包和 CID；原生宿主验证后，走公开 Bulletin 上传、DotNS 钱包签名及双域回读。原生客户端接入 PPN、三端真签名与 P2P 验收仍待补。
+
+## 28. 2026-12-01 Parity PPN 本地三设备回归
+
+- **本地链与分发（`F-02`～`F-04`、`F-22`～`F-24`）：** 恢复 Parity PPN `0.19.1` 原数据，五条链最终高度 **5/5** 继续增长。用仓库 `dotns` CLI `1.1.1` 上传当前 `v2.1.8` 构建至 PPN Bulletin（24 个数据块），CID `bafybeihqamcilifgnfmmntmltlwgpmwxbuuwklcuxsrxsrnepzhb3meysm`。本地 `dotversehub30.testnet` 与 `app.dotversehub30.testnet` 回读同 CID，`appVersion=[2,1,8]`；IPFS HTTP 200，入口 JS `index-b3PFC_nK.js` 与本地字节一致。`ppn-device-smoke.mjs` 在 Linux、macOS、Android 三个实际浏览器从 PPN 取包、验证四页签/主题/语言。公共版本未变更。
+- **本地合约（`F-03`、`F-19`）：** `scripts/qa-ppn-space-registry.mjs --write-local` 在 PPN Asset Hub `19885` 部署新测试合约 `0xdc64a140aa3e981100a9beca4e685f962f0cf6c9`，验证指针创建/更新、分页、公开群加入及成员回读、无 PoP 拒绝、重复加入拒绝和满员拒绝。
+- **三设备交互（`F-02`、`F-09`、`F-12`～`F-14`、`F-18`～`F-20`、`F-23`）：** `npm run verify:local` **100/100**；`scratch/host-e2e/device-test.mjs` 支持通过 loopback CDP 使用真实设备浏览器。完整 `0.29.0` WASM Host 套件 Linux **12/12**、macOS **12/12**、Android **12/12**。每端两个社群用例使用真实 PPN Asset Hub，浏览器宿主测试账户签名并等最终性，独立 RPC 验创建者；其余十项为夹具覆盖。真实设备发现测试交互差异，草稿提示先滚入视口、手机填写视频链接后先失焦再点击发布。命令与报告见 [THREE_PLATFORM_QA.md](./THREE_PLATFORM_QA.md)。
+- **全功能验收未完成：** 浏览器宿主测试不代表三端原生 Polkadot 宿主。当前 Android Dev `1.0.0` build 69 无 `polkadotapp://stack` 接收 Activity，上游 Android nightly 源码仍按环境加载内置签名栈；上游 Desktop 源码也要求所选栈随包内置。原生测试需兼容本地签名栈的隔离客户端和 DotVerse 测试网络配置，优先补域名绑定、真实钱包批准/拒绝、People 身份与 P2P，再做 BYOS/密文、跨端恢复和 Pocket。现有生产配置不用于访问本地 PPN 合约。
+
+## 29. 2026-12-01 本地 PPN 双桌面原生验收与 Android 构建阻塞
+
+- **原生接入（`F-02`～`F-04`、`F-22`～`F-24`）：** 新增 `scripts/qa-ppn-native-config.mjs`，按 RPC 独立核对五链链名和 genesis，验证轻／全链规范摘要，生成本地签名栈和 Desktop 配置。官方 `trinity-stack 0.4.0 add` 验签通过。隔离编译 `polkadot-desktop-community@3f9498e`，Linux/macOS 原生 Electron `45.5.0` 都打开 `polkadot://dotversehub30.testnet/`。
+- **候选对照：** 原构建双端 4/5，FlightRecorder 证实仍请求公共 Devnet Asset Hub genesis。隔离副本 `/tmp/opencode/dotverse-native-product` 用 `papi add ppn_asset_hub` 生成描述符，仅在该副本的 `host-revive-client.ts` 和 `dotns-utils.ts` 切换本地链与合约地址。入口 `index-DoDl8w5N.js`，本地 Bulletin 24 块，主域及应用子域同 CID `bafybeicfyytk4hp4m63bk4i655wy5yman6bjksbwu4phvyply6hdlc7enm`，应用 `appVersion=[2,1,9]`。双端原生巡检均 **5/5**，0 控制台/网络错误。主仓门禁 **100/100**；未更新公共 Devnet。
+- **社群链上读写（`F-02`、`F-03`、`F-19`）：** Linux 拒绝 ChainSubmit 后建群返回 `SIGNATURE_REJECTED`；macOS 允许后以内置测试账号创建公开群，Linux 从原生社群页读到该群。独立本地 `ReviveApi.call` 在最终确认块 `21178` 查到 ID `0x4e76c495a0e4d3b5028eb28c762a8361b25f427604afe131af82254d5c939ed2` 和正确创建者，确认不存在 Linux 所提交的测试群名。未验收手机钱包签名。
+- **Android（`F-02`）未接通：** build 69 实机对本地签名栈链接仍返回 `No activities found`。上游 `trinity-user-agents@b9960fa` 以 JDK 21 运行 `:app:assembleVanillaDebug`，Gradle convention 已编译，应用配置阶段报 `Missing secret 'APPLICATION_ID'`；也没有匹配包名的测试 Firebase 配置及签名路径。需要可旁装、内置本地 PPN 栈并可登入测试账户的 Android APK，才能继续三端钱包批准／拒绝、建站与同步、BYOS/加密、PoP/P2P 和 Pocket。[复跑与证据](./THREE_PLATFORM_QA.md#2026-12-01双桌面原生-ppn-与-android-阻塞)。
+
+## 30. 2026-12-01 Android 本地栈上游调研（F-02）
+
+- Parity [#2254](https://github.com/paritytech/trinity-user-agents/issues/2254) 正在跟踪非发布版从 adb/测试工具读取本地签名栈；仍开放。已合入的 [#1968](https://github.com/paritytech/trinity-user-agents/pull/1968) 只支持打包时内置签名栈；应用网络/身份配置迁移 [#1904](https://github.com/paritytech/trinity-user-agents/issues/1904) 和运行时导入 [#1565](https://github.com/paritytech/trinity-user-agents/pull/1565) 尚未完成。未找到可直接接当前本地 PPN 的公开 APK。
+- 接续建议：在独立 Android debug 副本按 #2254 适配本地配置，使用现有生成的 PPN 签名栈同时配置钱包、聊天、TrUAPI、身份和分发端点。先验独立包名、自有测试签名、USB 回环与三链 genesis，再试本地测试身份、手机批准/拒绝、跨端回读。官方 `ci:android-device` 依赖维护者分支权限及 CI 配置；[PCF 自构建指南](https://github.com/Polkadot-Community-Foundation/polkadot-android-community/blob/main/docs/DEPLOYMENT.md#41-remote-config-keys) 允许用自有签名与测试 Firebase 项目，单换 Firebase 不足以替换 Parity Android 已内置的栈。方案和可并行的官方工具见 [三端测试记录](./THREE_PLATFORM_QA.md)。本轮为源码/Issue 核查，PPN 本地身份服务 `/readyz` 返回 `ready`；未构建、安装或验收新 APK。
+
+## 31. 2026-12-02 中断恢复入口（F-02、F-03、F-19、F-23、F-24）
+
+- 新增 [PPN QA 复跑手册](./PPN_QA_RUNBOOK.md)，并从 `AGENTS.md`、`FEATURE_TRACKER.md` 和 `THREE_PLATFORM_QA.md` 指向它。记录原状态保留启动、五链门禁、浏览器/原生调试端口、三端自动化命令、本地已发布包和合约、隔离源码改动及 Android 续作顺序。
+- 只读复核：五链最终高度增长 5/5，DUB `/readyz` 为 `ready`，本地双域回读同 v2.1.9 QA CID，应用版本 `[2,1,9]`。三个浏览器留存报告各 12/12、两个原生巡检报告均 `passed: true`。Mac 原生与 Android 浏览器的转发需要重接。Android 仍从独立 debug 包开始，不重做上游 Issue 调研或浏览器夹具来替代该步骤。
+
+## 32. 2026-12-02 Android 原生 PPN 调试构建（F-02）
+
+- Android QA 补丁落盘到 `scratch/android-ppn/b9960fa.patch`，针对 Parity `trinity-user-agents@b9960fa`。开启 `dotversePpnAssets` 时只构建 `arm64-v8a` 的 `vanillaDebug`，使用 Android 独立 QA 包 `dev.dotverse.ppn.debug`、开发签名、已签名本地栈和回环 RPC/身份/IPFS 配置，不依赖 Firebase Remote Config 或生产钱包。仍使用原生 TrUAPI 权限和签名路径。
+- 新增 `scripts/qa-ppn-android-assets.mjs`、`scripts/qa-ppn-android-build.sh`、`scripts/qa-ppn-android-install.sh`。已在现有 PPN 逐条实测五链 genesis、一致的签名 descriptor，DUB 已就绪；已验证补丁与上游副本一致。JDK 21 下独立构建通过 Gradle 配置和资源阶段，联网重试补齐 Google Maven 等依赖并进入 TrUAPI Rust 生成阶段。当前后台 `dotverse-android-build`，日志 `/tmp/opencode/dotverse-native-config/android-online.log`。
+- 在构建日志出现 `BUILD SUCCESSFUL` 且 APK 验签后，再执行安装/启动；Android 真机加载本地包、测试身份恢复和钱包批准/拒绝仍待验收。[复跑命令](./PPN_QA_RUNBOOK.md#7-android-调试包构建与安装)。
+
+### 09:39 内存压力中断与恢复
+
+- 本机同时运行本地五链、桌面测试宿主与 Android 构建。内核在 08:42、09:21 记录 OOM 杀进程；09:39:54 `systemd-oomd` 确认因持续内存压力终止 GNOME Terminal 进程组。其中的 `tmux`、PPN 与构建退出，`android-online.log` 无 `BUILD SUCCESSFUL` 或 `BUILD FAILED`。补丁、签名配置、Gradle/Rust 中间产物和本地链数据目录仍在。
+- 已将续编启动在独立用户服务 `dotverse-android-resume.service`，软限 5 GiB、硬限 7 GiB、swap 限 512 MiB、CPU 配额为三个逻辑核的等效量。构建脚本降低为单 Gradle worker、默认单 Cargo job，后续运行使用 `--no-daemon`，避免复用服务外的进程。续编期间保持 PPN 停机，APK 完成后再保留原状态恢复 PPN 和设备转发。新日志 `/tmp/opencode/dotverse-native-config/android-resume.log`。
+
+### 傍晚续编：宿主动态库通过
+
+- `generateCoreDispatcher` 完成后，`buildHostCdylib` 在 5 GiB 软限下长期进行内存回收，cgroup 的 `memory.events` 已计约 2500 万次 `high`，没有 OOM kill。确认主机可用内存约 13 GiB 且 PPN 停机后，将现有用户服务的运行时软／硬限调整到 9／11 GiB；未重启构建。日志随后确认 `codegen` 配置的宿主动态库编译完成，已进入 `generateUniffiKotlin`。APK 和真机验收尚未完成。
+
+### 晚间续编：应用编译完成，调整 DEX 堆限制
+
+- Kotlin 绑定、应用 Kotlin/Java 编译和资源合并均已通过。原 Gradle 进程卡在 `mergeExtDexVanillaDebug`：`jstat` 连续采样 JVM 老年代均为 99.98%，Full GC 在 4.5 秒内增加 5 次，没有新的编译任务日志。停止该构建服务，保留 Gradle/Rust 中间产物。
+- `scripts/qa-ppn-android-build.sh` 将构建 JVM 堆设为默认 5 GiB（可用 `DOTVERSE_ANDROID_GRADLE_HEAP` 调整），保持单 worker、单 Cargo job 和独立服务 9／11 GiB 限额。已启动增量续编，日志 `/tmp/opencode/dotverse-native-config/android-resume-heap5g.log`；还没有 APK，也未进行手机验收。
+
+### 21:10 独立 APK 构建通过，真机安装待授权
+
+- 5 GiB JVM 堆解决 DEX 合并。ARM64 TrUAPI 编译期间检测到 cgroup 内存压力，确认主机余量后将运行中服务软／硬限调至 11／13 GiB；未重启任务，随后完成 ARM64 链接、APK 打包及签名。`android-resume-heap5g.log` 显示 `BUILD SUCCESSFUL in 28m 34s`。产物 `/tmp/opencode/dotverse-trinity-upstream/hosts/android/app/build/outputs/apk/vanilla/debug/app-vanilla-debug.apk`（188 MiB，SHA-256 `89bf679dd10e9bbc71deeff8d8c9848ef735e676e961589de652b3acfd8eda1e`）。已验证 APK v2 签名、独立包名 `dev.dotverse.ppn.debug`、`arm64-v8a`，并对照三个嵌入的 PPN 文件逐字节一致。
+- Redmi K30 USB 在线。首次 `adb install -r` 返回 `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`，包未安装；待手机端允许本次 USB 安装后重试 `qa-ppn-android-install.sh`。原生 PPN 链连接、钱包账户恢复与手机签名尚未开始。已从原链数据启动 `dotverse-ppn-resume.service` 恢复 PPN，见 `/tmp/opencode/dotverse-native-config/ppn-resume.log`，使用健康门禁确认出块后再开始钱包流程。
+
+### 21:16 真机旁装成功，排查首次启动
+
+- 第二次标准 ADB 安装返回 `Success`，已确认 Redmi K30 安装 `dev.dotverse.ppn.debug`。八个 USB 回环转发已恢复；PPN 五条链均前进，DUB `ready`，15180 继续提供原签名描述符。
+- 第一次启动时，`PasskeysBackupEncryptionKeyStore` 在依赖注入时提前初始化 Firestore，导致无 Firebase 的 QA 包退出。已在隔离源码与 `scratch/android-ppn/b9960fa.patch` 中改为延后初始化，并仅对本地 QA 的云备份调用返回明确不支持；本地账户和链配置路径不变。修复包正通过 `dotverse-android-startup-fix.service` 复用缓存增量构建，日志 `/tmp/opencode/dotverse-native-config/android-startup-fix-offline.log`。修复后重装并验证 Activity 持续运行，再进入本地账户及钱包验收。
+
+## 33. 2026-12-03 Android 原生本地账户与钱包签名（F-02、F-03、F-19、F-23）
+
+- **真机启动：** 依次解决 Firestore 提前初始化、上游硬编码 People 资产和缺 XCM 配置引起的首启退出。`b9960fa.patch` 仅让本地 QA 使用原生 PAS 作为钱包默认显示资产；`qa-ppn-android-assets.mjs` 由已核验 PPN 栈生成 coinage 实例、XCM para ID 和空跨链转账路线。增量构建日志 `android-config-fix.log` 显示 `BUILD SUCCESSFUL in 2m 13s`，APK SHA-256 `60ba493dc8ccd22d690ba21b1d1bd7415af2cca84d964827342a517a93ca97fb`。已重装并持续运行于 Redmi K30。当前 Android 的签名描述符在 `/tmp/opencode/dotverse-native-config/android-stack-current`，通过 15180 提供；桌面旧包的公钥与之不同。
+- **恢复本地链并接入原生钱包：** 夜间 `systemd-oomd` 终止旧 PPN 服务。保留原链数据重启后，五链最终高度 **5/5**，DUB `ready`，本地 IPFS 仍提供 `index-DoDl8w5N.js`。手机原生注册界面向本地 DUB 请求测试用户名并获得 `202 Accepted`（`dotverseqa.01`）；在 `https://app.dotversehub30.testnet/` 原生 WebView 加载该 JS，`adapterMode=host`，连接测试钱包。DUB 用户名搜索当时还没有该记录，不计姓名索引/PoP 验收。
+- **真实手机签名批准和拒绝：** 两次都出现原生 `Revive.call` 签名确认（`dotversehub30.testnet #0`）。拒绝一笔返回 `SIGNATURE_REJECTED`（`signed=false`），批准另一笔后建群成功。独立 PPN Asset Hub `ReviveApi.call` 在最终确认块 `32539`（`0x0ed959e845bdd1e6a3cc5b214569d3e29b2e4d6ebc949db564a63fb72d883948`）验证 `QA Android Approved` 的创建者等于手机产品账户 H160，社群 ID `0xda0c9c605dd1f900b91cbf27e6190d38ec612bccc442609c35b22420f6e25352`；`QA Android Rejected` 不存在。
+- **巡检：** Android 原生 CDP `19424`。签名后的巡检交互 5/5、零网络错误，但记录了一条 `[tx] Transaction subscription error Object`；重载 WebView 后巡检 5/5 且 0 异常／控制台错误／网络错误。报告 `reports/desktop-qa-patrol-1796268803438.json`、`reports/desktop-qa-patrol-1796268917591.json`。接续桌面回读 Android 创建的社群、跨设备配对与签名、社群聊天和创作/存储等全量场景。
+- **三端社群回读：** 恢复 Mac SSH 反向转发，将隔离桌面宿主改用当前已签名栈，并在 QA profile 中选用本地 RPC（PPN 重启改变 Relay 轻链规范摘要，旧 Smoldot 配置无法启动）。Linux `19422` 和 macOS `19423` 均以 `index-DoDl8w5N.js`、`adapterMode=host` 打开本地应用，实际点击社群页，看到 `QA Android Approved`，没有 `QA Android Rejected`。同一闭环覆盖 Android 原生签名及两台桌面的原生回读。
+
+### 安卓到桌面 Statement Store 与本地身份恢复（F-07、F-20）
+
+- 三端打开同一个已确认的公开社群，Android 发临时测试消息，两台桌面均未收件。手机本地回显不是 P2P 证据；Host 日志为 `createProofAuthorized failed: UnableToSign`，资源申请明确报告 `signing account is not a personhood ring member; cannot grant statement-store allowance`。
+- 定位 202 请求未入链的原因：PPN 的系统 `dot` 实际是 Graphviz，启动时官方配置子任务未生效。DUB writer 对本地 `dotverseqa.01` 连续失败并终止（`PeopleLite::NoAttestationAllowance`）。先核对回环 RPC 的 genesis，再用临时 `polkadot-cli@1.25.0` 与 `@parity/ppn@0.19.1` 运行官方 `ppn service increase-people-lite-attestation-allowance`、`increase-dotns-attestation-allowance` 和 `set-dispatcher-address`。首项最终确认的存储值为 1000，后两项分别最终确认于本地 Asset Hub 块 `33117`、`33165`。只将本地 QA 数据库中这条因缺配额进入终止状态的预约重新入队，没有清手机数据。People 已 `ASSIGNED`、DotNS 已 `RESERVED`；People 最终确认块 `33212` 独立确认该测试身份的 `PeopleLite.LitePeople` 和 `Resources.Consumers` 均存在。
+- Android 冷启动保留测试身份。最后一次跨端重试在 Linux 未能定位同一社群时停下，未发送新消息；既有 P2P 失败还不能改为通过。下一步让三端重新选中 `QA Android Approved`，核对手机实际签名 key 是否已进入 People/LitePeople 的可用 ring，申请 Statement Store 配额并以对端收件为验收；随后测试桌面配对的远程签名以及创作/存储。若 PPN 重启导致子任务缺失，先检查 PATH 下的 `dot --version`。
+
+## 34. 2026-12-04 Android 建站与创作闭环、PPN ring 复测
+
+- **本地 PPN 已恢复：** 从既有数据启动 `dotverse-ppn-resume.service`，本次把正确的 `polkadot-cli@1.25.0` 和 `@parity/ppn@0.19.1` 一起放入 npm 执行环境。`node scripts/qa-ppn-health.mjs` 五链最终高度前进，DUB 返回 `ready`。重接 Android USB（19424）与 macOS SSH（19423），Android 继续使用已装的独立 QA 包和 `dotverseqa.01`。
+- **F-07/F-20 阻塞缩小到 ring root：** People 最终确认块 `34406` 中，测试账号的 LitePeople ring 位置是 `Onboarding`，本地 cohort 阈值为 3。只在核对 genesis 的隔离 PPN 将阈值暂降至 1；最终确认块 `34522` 已出现 `Included(ring_index=0)`。但 `Members.RingKeysStatus` 仍为 `{ total: 1, included: 0 }`，`Root` 缺失、`StaleRings` 原始存储为 `0x`。手机原生批准配额仍报非环成员；授权 ring build 的外部提交被 runtime 拒绝。两次诊断均把阈值恢复为 3，最后恢复交易在 People 最终确认块 `34750`。跨端收件和依赖 Statement Store 的远程配对签名仍待验证。
+- **F-04/F-09/F-13/F-15：** Android 从「我的空间」激活 `androidqa`。`SpaceRegistry` 记录和所有者在 Asset Hub 最终确认块 `34786` 可读，应用内显示 `androidqa.dotversehub30.dot`。本地 QA 合约的目录记录是 `androidqa`；用本地 DotNS CLI 独立查询 `androidqa.dotversehub30.testnet` 返回 `exists:false`，本轮不能把目录激活计作实际子域注册。长文 `QA Android local-first essay` 自动保存草稿、保存文章不弹签名，并显示一项待同步；一键同步只出现一次手机原生 `Utility.batch_all` 签名。独立 `ReviveApi.call` 在最终确认块 `34825` 读回新 manifest 指针，从体验文本镜像读出索引和完整 Markdown 正文。Android 导出的 JSON 备份预览包含标题和正文；将同一 JSON 经 WebView 文件输入重新导入，界面报告当前账户恢复 1 篇文章，列表可读。未清空本机数据，尚未验空设备恢复。
+- **F-25：** Android 点生成知识名片后，DotVerse 显示卡面预览与 `androidLimits` 零错误。当前 `syncPocketKnowledgeCard` 只构建卡面并取得 `PocketManager`，没有执行向原生 Pocket 添加/移除，因此本轮只计卡面校验；真卡片需按当前 SDK 的 worker manifest/渲染注册实现后再测。真实 BYOS、跨设备编辑/恢复、桌面远程签名、实时聊天与完整 Pocket 仍待收尾。
+- **桌面→手机配对实测（F-02）：** macOS 隔离客户端生成本地配对 QR；归一化透明 QR 图后在内存解码，不落盘、不输出配对链接。将该 Intent 交给 Android QA 包，手机出现 `Link a new device?` 并识别 macOS。点击 `Link` 后 Mac 停在 `Completing pairing…`，手机仍停在配对页，未进入登录态或发起远程交易确认；尚不能将其归因于单一模块，接续与 ring root、Statement Store 配额一起查。Mac 原生发现页此次未出现安卓文章，不能用独立链上回读代替桌面 UI 验收。
+
+## 35. 2026-12-04 原生只读空间、发现与 Agent 导出（F-18、F-21、F-22）
+
+- Linux 和 Android 从原生产品包用 `?space=androidqa.dotversehub30.dot` 打开 Android 发布的只读空间。两端均显示清单验签通过，实际点击「阅读全文」后，以 Markdown 标题 `PPN note` 和完整正文确认加载。新增 `scratch/host-e2e/ppn-native-reader.mjs`，先核对本地 Asset Hub genesis，再驱动隔离 CDP、检查构建、签名徽章和实际正文；Linux `19422`、Android `19424` 复跑通过。macOS 的 SSH 后来返回 `No route to host`，本轮三端脚本的 macOS 项超时，不能记为通过。
+- Linux 发现页默认仅显示 PoP，关闭该筛选后真实读出了 `Android PPN QA` 和测试长文。点击 Agent 导出，解析 JSON 回读 `schemaVersion=1`、该空间 `itemCount=1`、`manifestSignatureValid=true`、`popVerified=false`。这解释了默认发现列表不显示该样本；未因此把 Lite 测试账户计作 PoP 验证，也未计实际子域注册通过。
+- **F-07/F-20 独立排查：** 对照 PPN 本机 runtime 的固定版本 `individuality-community v0.3.6`，`build_ring_authorized` 只允许 `Local` 或 `InBlock` 事务来源；这与 API 外部提交被拒吻合。诊断日志重启后五链再次最终出块，People `offchain-on-block` 指标递增，LitePeople `total=1/included=0`，最终确认块 `37051` 仍无 `Root`。暂未定位本地 OCW 生成或未纳入 build 事务的原因。接续在 People collator 的节点 `-l` 参数显式启用 `runtime::indiv-pallet-members=debug`（本次仅用进程环境 `RUST_LOG` 未得到提交日志），确认交易生成与进入池的阶段后复测。macOS 配对随后明确报 `pairing did not complete within 300s; the peer may be answering on a different SSO envelope`；桌面远程签名仍未到交易确认。
+
+### macOS 恢复后，三端只读复测通过（F-22）
+
+- Mac 的旧局域网地址不可达；`jons-mac-mini.local` 已解析到新地址。通过原有 SSH 主机密钥核实身份，移除失效的 QA 转发并重接 `19423` 和本地链反向转发。Mac 成功访问本地 PPN 描述符和含 `index-DoDl8w5N.js` 的 IPFS 包。
+- 先独立执行 `node scratch/host-e2e/ppn-native-reader.mjs 19423`，再执行 `node scratch/host-e2e/ppn-native-reader.mjs`。Linux、macOS、Android 三端均通过：原生包通过只读链接打开 Android 发布的文章，显示清单签名已验证，并展开 Markdown 标题和正文。macOS 本轮只读不再阻塞；远程签名及本地 PPN 群聊待补。
+
+## 36. 2026-12-05 Android 跨端收件与 macOS 远程钱包（F-02、F-07、F-20）
+
+- **本地 People 环根与 Android 扩展版本已修复。** People collator 的定向日志显示 OCW 正常提交 `Build stale rings`，但缺 `ChunksManager.Chunks` 三页 `R2e9` 参数。用 `scripts/qa-ppn-ring-chunks.mjs` 对照 `individuality-community v0.3.6` 官方参数补齐，People 最终确认块 `37642` 读回 ring 0 `{total:1,included:1}` 和 `Root`；重启后块 `39681` 仍存在。`qa-ppn-android-assets.mjs` 按本地 V16 元数据生成 `preview-people` / `preview-ah` 的 pipeline 1（分别为 `AsResources` / `AsPgas`），保持原签名栈。独立 APK `a1b82efecfcd6d3e060a7351f2afe0bfb0d6db5da75885a7c994d2056f4c74a4` 以 `adb install -r` 更新，原测试身份保留。
+- **原生 Android → 双桌面通过。** 三端从本地 `index-DoDl8w5N.js` 选择 `QA Android Approved`。Android 唯一聊天标识 `PPN chat 6e95257b-bf3`，独立 People RPC 订阅约 `67ms` 收到，Linux / macOS UI 在 `913ms` / `973ms` 检测到。同轮在读状态 `PPN presence 96efb795-15b`，独立订阅约 `60ms` 收到，两桌面在 `1078ms` / `1161ms` 检测到。两个尚未配对的桌面反向发包均失败：只本端回显，独立订阅和两对端均无消息，产品告警 `createProofAuthorized failed: UnableToSign`。复跑脚本 `scratch/host-e2e/ppn-native-statement.mjs` 核对本地 People genesis、三端 bundle 和独立 Store 订阅，不把本地回显计为通过。断线重订和精确 512B 边界仍需本地真链专测。
+- **macOS ↔ Android 原生配对成功，批准路径仍有独立阻塞。** QA 手机上的 `Link` 被明确确认；手机日志显示 LitePeople `period=20792, seq=1` 配额交易已执行并建立 SSO，Mac 从未登录切为已登录并自动恢复同一 `androidqa` 空间。Mac 创建 `QA Mac Remote Approved 1205`，本地桌面 `Asset Hub Local / Revive Call` 提示点 `Continue` 后，手机出现同一产品账户的原生签名请求。批准进入 Android 的 `SponsorReviveCallsWithPgas`，报 `Cannot find PGAS asset in Asset Hub Local with id: 4`；未返回有效签名。随后手机拒绝这笔仍待签的请求，Mac 得到 `SIGNATURE_REJECTED`（`mode=v2,signed=false`）。Asset Hub 最终确认块 `40059` 的独立 `listCircles` 当时无该社群；验收批准仍需排除 PGAS 配置/链状态后重跑并回读最终块。
+- **重启后双向群聊通过，首次配额弹窗有并发缺陷。** PPN 达到 90 分钟运行上限后从原数据目录恢复，五链最终高度前进，DUB `ready`。Linux 隔离宿主重载后生成 QR，手机批准，原生 Linux 登录成功，日志显示 LitePeople `seq=2` 配额成功。两个桌面在未完成产品配额批准时只本端回显；Android 在处理两个相邻分配请求时出现 `ResourceAllocationRequestContext is not set` 崩溃。保留手机数据重开 QA 包后，逐台确认配额再重发：Mac `PPN chat 6d1337ae-630`（独立 RPC `24ms`，Linux / Android `536ms` / `543ms`），Linux `PPN chat 2432d3a2-2d5`（RPC `23ms`，Mac / Android `571ms` / `533ms`）均入 Store 且两端收件。Android 的普通聊天、在读状态也在重启后再次通过。`--send-local chat-limit 19424` 验证 UI 对 UTF-8 `513B` 禁发、`512B` 可发送，独立 RPC 收到且双桌面显示（`PPN chat-limit 26239dfc-c92`，约 `1.08s`）。这里的 512B 是产品 UI 预算；未把它当作链上编码实际字节数。未修复宿主并发弹窗，未验在线断线自动重订。
+- **本地 PGAS 初始化。** Asset Hub runtime 的 `Pgas.PgasAssetId` 是 `2000000000`，Android 所需的 `4` 是宿主资产目录索引。链在最终块 `41713` 尚无该资产；本地 `Pgas.create_pgas_asset` 入块 `41862`，最终确认块 `41866` 独立读到 `Assets.Asset(2000000000)`。`scripts/qa-ppn-android-assets.mjs` 现从最终状态生成 catalog 映射；新 APK `1918ccf5ce55e612fa4f63494b1b3eefa060b46a4720fa32479dc3f5b87cec57` 构建 `1m 40s`、验签并旁装成功。
+- **PGAS claim 与交易版本修复。** 起初 Asset Hub `MembersSubscriber.Subscription=Inactive`，`RingRoots` 为空。确认本地 People 已白名单允许 AH para `1500`（两种 personhood、`R2e9`、目标 pallet `97`），用 `MembersNotifier.subscribe_whitelisted` 注册于 People 最终块 `42069`；随后 Asset Hub 最终块 `42025` 独立确认 `Active` 与 LitePeople ring 0 根。再次在手机批准 Mac 的 `Revive.call` 与 Smart contract allowance，钱包成功执行 `claim_pgas slotIndex=0`，资产 `50000000000` 基础单位在最终块 `42082` 回读。Mac 已收到签名，链上预验证拒绝 `Invalid.UnknownOrigin`（`mode=v2,signed=true`）。Android 的 `RealTxPayloadExtensionsResolver` 在请求 pipeline 0 时复用配置的 V5 决策，但本地 Asset Hub 只有 pipeline 1 含 `VerifyMultiSignature`。隔离补丁 `scratch/android-ppn/b9960fa.patch` 为签名请求在 pipeline 0 无该扩展时选择 V4。增量构建 `2m 33s`，APK `9ee58d5ab716106eb375b6d2eb869735cab40ee712f057e4f5eade2197dc9c5f` 验签并保留数据旁装成功。
+- **两台桌面的手机批准、拒绝均通过。** 新 APK 上 Mac 发起、手机批准 `QA Mac V4 Approved 1205`，Mac 显示创建成功；独立 RPC 在 Asset Hub 最终块 `42244` 回读社群 `0x4b535365d8c46a8303fd315c727c55f883afafb24204cf371d58976c19c19033`。Linux 最初被先前保留的 `Chain Submit: Denied` 拦截；通过隔离宿主设置恢复 `Ask (Default)` 后用 `Allow Once`。`QA Linux V4 Phone Rejected 1205` 在手机拒签后收到明确 `SIGNATURE_REJECTED`、`signed=false`。首次 Linux 批准时 WebView 进入后台，桌面 `120000ms` 超时、未落链（未单独确认后台是根因）。重载隔离宿主，前台等待 `androidqa.dotversehub30.dot` 账户恢复，再发 `QA Linux Foreground Approved 1205`，手机批准、Linux 显示创建成功。最终块 `42460` 独立回读 Linux 社群 `0xd5449842363ca53ceb46dd6ba4ba3831ba5a709414da06f54e8e1def8d732a76` 和 Mac 成功记录；两笔已拒绝的社群、第一次 Linux 后台超时尝试均不存在。下一项优先补真实子域（F-04），随后补真 BYOS、空设备恢复、Pocket 及故障场景。
+- **回归：** Monorepo 构建、严格类型检查及 `npm run test` 100/100 均通过。DotNS 子域、真实 BYOS/密文、空设备恢复与 Pocket 添加/移除仍待验。
+- **F-04 子域缺口已定位。** 隔离 `SpaceRegistry` 的链上 `dotnsRegistry()` 为零地址、`defaultParentLabel()` 为空，`registerSubname` 因此只写空间目录。独立本地 DotNS `owner(namehash(...))` 验到 `dotversehub30.testnet` 已有所有者，`androidqa.dotversehub30.testnet` 为零地址。隔离产品也仍默认生成 `.dot`。下一步先核对当前 DotNS 合约的授权/注册接口，再修正隔离构建的域后缀与本地合约配置；验收必须读回实际子域所有者和 resolver。
+
+## 37. 2026-12-06 本地真实子域注册与剩余原生用例（F-04、F-20、F-25）
+
+- **F-04 Android 原生注册通过。** 保留旧 `SpaceRegistry` 与原链状态，部署仅限本地父域的 `LocalSubnameRegistrar` 到 `0x610178da211fef7d417bc0e6fed39f05609ad788`，由本地父域持有人给单个名称委派。隔离应用 `/tmp/opencode/dotverse-native-product` 改为 `.testnet` namehash 和注册路径，真实 DotNS claim 与 `updateSpaceWithName` 同一批交易，第二次手机签名写内容哈希。Android 在批准前先同步原有待保存内容。新页面显示 `androidqa.dotversehub30.testnet` 已激活；`node scripts/qa-ppn-subnames.mjs --read-local androidqa` 在 Asset Hub 最终块 `43956` 回读手机账户的 H160 `0x99Efa16eE515972557B07052CB1aC272606112e5`、resolver `0x7F74D7CD50f5a834270E2ad395a01b01891AB37d`、空间目录和内容哈希；锁定版 `dotns content view` 独立解出相同 CID `bafybeidsor77bt4vaj5sz4cj2aoalctncuwrga4k6uatsf6pt3p7cen6oi`。QA `appVersion=[2,1,10]`、`index-B1VKqXKf.js` 仅发布到本地测试域，公网不变。
+- **F-20 并发宿主补丁已旁装。** `scratch/android-ppn/allocation-single-prompt.patch` 防止第二个资源请求覆盖活动弹窗的 context，只允许所属弹窗清理；忙时返回 `NotAvailable`。增量构建 `5m 2s`，APK SHA-256 `f86434a6268fe5f50434b75cab30f7976b6c41e5a6d5df6de5336261ccb87c4b`，成功保留数据旁装。此次 Android 消息独立 RPC 与 Mac 收到；Linux 在后台未收件，不能算自动重订或并发回归通过。
+- **F-20 macOS 活跃连接断线重订通过。** 先以 `PPN chat ce83ea19-138` 验收三端在线收件，再断开专用 macOS QA SSH 转发 9 秒并重建，保留 Mac 原产品 WebView 和选中的社群。Android 发 `PPN chat b2c39b73-b96` 后独立 People RPC `43ms`、Linux `538ms`、macOS `6854ms` 收到；核对 Mac CDP target ID 与 `performance.timeOrigin` 前后完全一致，无重载。Android/Linux 各自的断线与配额并发故障仍单独验收。
+- **F-25 原生 Pocket 测试卡添加、渲染和移除均通过。** `node scripts/qa-ppn-pocket-build.mjs` 生成通过 `androidLimits` 的预览与 worker，`worker.dotversehub30.testnet` 指向 `bafybeiaiexbf7iy54f53okwf3kdcuz4dys7ifgvl3h5q5ifeygbmlghnmy`、声明 `dotverse-space-card`。Android 的文本查询只使用链上指定的 resolver，前三个名称原来指向反向解析器，虽可由 CLI 读取内容解析器中的文本，手机仍报 `This product has no Pocket cards.`。`node scripts/qa-ppn-subnames.mjs --wire-pocket-local` 在 Asset Hub 块 `44375` 把根、`app.`、`worker.` 指向内容解析器，冷启动消除旧缓存。原生 add 深链出现确认和预览，批准后 Pocket 渲染了预览中没有的 `Live DotVerse Pocket worker`；长按卡片、确认 `Remove` 后卡片和实时文案均消失。此项验证 QA worker 生命周期，产品个人资料与 Pocket 卡面联动仍待补。
+- **F-13/F-14 空白原生配置的链上恢复通过。** 独立 Linux Electron 新 profile `/tmp/opencode/dotverse-fresh-restore-dec06`（CDP `19425`），首次连接前本机显示 `0 articles · 0 notes`。经手机配对、允许 `app.` 访问本地根产品账户后，DotVerse 报 `Automatically restored your space from chain: androidqa.dotversehub30.testnet`，出现文章列表。复开原隔离 profile、点 View，确认清单签名徽章与 Markdown 标题 `PPN note`、全文 `Native Android draft and sync check.`。此证据覆盖链上体验镜像恢复；外部存储凭据和导入全量离线备份另计。
+- **F-25 个性化接线。** `host-pocket-card.ts` 仅在用户点击「添加到 Pocket」时写经验证的本机卡面并调用原生深链；只计算公开条目数。`pocket-worker.ts` 读取并验证卡面，缺失则使用默认卡面。`npm run build:pocket` 与 `npm run verify:local`（100/100）均通过，新增 `e2e/pocket-card-host.spec.mjs` 在 WASM Host 点击预览/添加，断言预览阶段无导航、添加时跳转正确。隔离 app bundle `index-CDKJjxnK.js` 与 `/tmp/opencode/dotverse-pocket-integrated` 已构建待本地发布。
+- **回归阻塞记录。** 默认 WASM Host 11 通过、1 项 PPN 门禁跳过。带 PPN 的复跑 11/12，只有签名建群等待最终确认 45 秒超时；随后五链健康探针证实所有最终高度静止（Relay `19454`、Asset Hub `45762`、People `45844`、Bulletin `15325`、W3S `15264`），新 Pocket worker 上传也出现 heartbeat timeout。保留原数据重启后仍卡同一 Relay 高度；8 个验证人均有连接，GRANDPA 样本为 `8` prevotes / `0` precommits，Relay 日志有候选区块 `Data is unavailable`。下一步先恢复最终确认，再上传候选 App/worker，并补并发配额实测。真实 BYOS 迁移/加密需要一组专用源/目标测试配置，目前没有可用测试桶或经授权的 HTTPS `ps-node`。
+
+## 38. 2026-12-07 `v2.1.11` Devnet 发布预检
+
+- DotNS 独立读回主域与 `app.dotversehub30.dot` 同指向 `bafybeib5m3vfjmukzgslot47wc75bgcrja44mrqqdr32h6tcl5yka4dpui`，应用 `appVersion=[2,1,8]`，`worker.` 尚未注册。旧 `v2.1.7` 记录为历史验收基线。
+- 当前工作区候选版本 `[2,1,11]`；`npm run verify:local` 构建、类型检查和 100/100 测试通过，`npm run build:pocket` 生成 worker，默认 WASM Host 11 通过/1 跳过。`node scripts/deploy-devnet.mjs` 扩展为同时验证 App 与 Pocket worker 两个产物。入口 `assets/index-CBgLxHls.js`；本地 CAR 根 CID 分别为 App `bafybeibb4r5qglxxhkryb6apwusfb3c36fywnu5mdrm6ospuf7pe44ovfu`、worker `bafybeid72amzvdp64e2qev4nw73rdnmf3zcujrz23s5dd4pnn3ww2rajqi`。
+- 发布阻塞：PAD 会话 H160 `0x58AC3103Dcc9fA426fe4B04B06980C9038Ec67cf` 是根域持有人，`app.` 持有人为 `0x35Cdb23fF7fc86E8DCcd577CA309bFEA9c978D20`。在 Asset Hub 最终块 `16699577`，`isAuthorised` 和内容解析器 `isApprovedForAll` 对本会话均为 `false`。必须先确认如何取得应用子域签名权限；避免先改主域造成半发布，也不要自行重分配已存在的子域。本轮没有 Devnet 链写入。

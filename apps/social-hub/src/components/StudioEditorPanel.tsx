@@ -64,11 +64,7 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
     void controller.syncEngine.loadEditorDraft('article').then((draftRes) => {
       if (!active) return;
       const d = draftRes.ok ? draftRes.value : null;
-      const isLegacyOrPublished = Boolean(
-        d && (d.title === '为什么 AI 时代的真实社交会退回真人验证的小圈子' || activeManifest?.items.some((item) => item.title === d.title))
-      );
-      if (!d || isLegacyOrPublished || (!d.title?.trim() && !d.body?.trim())) {
-        if (d) void controller.syncEngine.clearEditorDraft('article');
+      if (!d) {
         setArtTitle(''); setArtSummary(''); setArtTags(''); setArtBody(''); setAttachments([]); setDraftSavedAt(null);
         return;
       }
@@ -92,11 +88,11 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
   }, [controller, visibility, selectedCircleId]);
 
   useEffect(() => {
-    if (editingEntry || !dirtyDraftRef.current || (!artTitle.trim() && !artBody.trim())) return undefined;
+    if (editingEntry || !dirtyDraftRef.current) return undefined;
     const timer = setTimeout(() => {
       const now = Date.now();
-      void controller.syncEngine.saveEditorDraft('article', { title: artTitle, summary: artSummary, tags: artTags, body: artBody, updatedAt: now });
-      setDraftSavedAt(now);
+      void controller.syncEngine.saveEditorDraft('article', { title: artTitle, summary: artSummary, tags: artTags, body: artBody, updatedAt: now })
+        .then((saved) => { if (saved.ok) setDraftSavedAt(now); });
     }, 600);
     return () => clearTimeout(timer);
   }, [controller, editingEntry, artTitle, artSummary, artTags, artBody]);
@@ -213,7 +209,7 @@ export const StudioEditorPanel: React.FC<StudioEditorPanelProps> = ({
               <select aria-label={t('studio.circleSelectAria')} className="compact-select" value={selectedCircleId} onChange={(e) => setSelectedCircleId(e.target.value)}>
                 {circles.length === 0
                   ? <option value="0xcircle_readers01">{t('studio.circleDefaultOption', { count: circleKeyCount })}</option>
-                  : circles.map((c) => (<option key={c.circleId} value={c.circleId}>{t('studio.circleOption', { name: c.name, count: circleKeyCount })}</option>))}
+                  : circles.map((c) => (<option key={c.circleId} value={c.circleId}>{t('studio.circleOption', { name: c.name, count: c.circleId === selectedCircleId ? circleKeyCount : c.memberCount })}</option>))}
               </select>
             )}
           </div>

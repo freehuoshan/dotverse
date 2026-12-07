@@ -5,13 +5,18 @@ import {
   type CircleChatStatementV1,
   type CircleRecordV1,
   type PresenceStateV1,
+  type SpaceManifestV1,
 } from '@research/shared-types';
+import { isSameAccountAddress } from '@research/sdk-adapter';
 import type { SocialHubController } from '../services/hub-controller.js';
 import { useI18n } from '../i18n/index.js';
 import { getAvatarGradient, getMonogram } from './avatar-utils.js';
+import { useCircleDirectory } from './use-circle-directory.js';
 
 interface CirclesPanelProps {
   readonly controller: SocialHubController;
+  readonly activeManifest?: SpaceManifestV1 | null;
+  readonly onSpaceUpdated?: (manifest: SpaceManifestV1) => void;
 }
 
 type CircleChatItem = { msg: CircleChatStatementV1; signer: string; isSeed?: boolean };
@@ -20,10 +25,11 @@ function createSeedMessages(): readonly CircleChatItem[] {
   return [{ msg: { v: 1, id: 'seed_1', text: '', ts: Date.now() - 600_000 }, signer: 'linus.dotversehub30.dot', isSeed: true }];
 }
 
-export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
+export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller, activeManifest, onSpaceUpdated }) => {
   const { t, formatError } = useI18n();
-  const [circles, setCircles] = useState<readonly CircleRecordV1[]>([]);
+  const [joinedIds, setJoinedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedCircleId, setSelectedCircleId] = useState('0xcircle_readers01');
+  const { circles, status: directoryStatus, refresh: loadCircles } = useCircleDirectory(controller, setSelectedCircleId);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [newCircleName, setNewCircleName] = useState(() => t('circles.defaultName'));
   const [newCircleTag, setNewCircleTag] = useState('cognitive-science');
@@ -31,35 +37,14 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
   const [chatInput, setChatInput] = useState('');
   const [readingNowStatus, setReadingNowStatus] = useState('Thinking, Fast and Slow');
   const [presenceList, setPresenceList] = useState<readonly { key: string; state: PresenceStateV1; signer: string }[]>([
-    {
-      key: 'presence/linus',
-      state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() },
-      signer: 'linus.dotversehub30.dot',
-    },
+    { key: 'presence/linus', state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() }, signer: 'linus.dotversehub30.dot' },
   ]);
   const [messages, setMessages] = useState<readonly CircleChatItem[]>(createSeedMessages);
   const [isBusy, setIsBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const loadCircles = async (attempt = 0) => {
-    const res = await controller.adapter.chain.listCircles();
-    if (res.ok && (res.value.length > 0 || attempt >= 2)) {
-      setCircles(res.value);
-      const first = res.value[0];
-      if (first && !res.value.some((c) => c.circleId === selectedCircleId)) {
-        setSelectedCircleId(first.circleId);
-      }
-      return;
-    }
-    if (attempt < 2) {
-      await new Promise((r) => setTimeout(r, 1400));
-      await loadCircles(attempt + 1);
-    }
-  };
-
   useEffect(() => {
-    void loadCircles();
     const pSub = controller.adapter.statementStore.onChannelChange<PresenceStateV1>(
       'global-presence',
       (channelKey, val, signer) => {
@@ -94,12 +79,12 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
       }
       await loadCircles();
       setSelectedCircleId(res.value.circleId);
+      setJoinedIds((prev) => new Set([...prev, res.value.circleId]));
       setShowCreateForm(false);
-      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'owner', joinedAt: Date.now() });
+      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'owner', joinedAt: Date.now() })
+        .then((mRes) => { if (mRes.ok && mRes.value && onSpaceUpdated) onSpaceUpdated(mRes.value.manifest); });
       setStatusMsg(t('circles.created', { name: res.value.name }));
-    } finally {
-      setIsBusy(false);
-    }
+    } finally { setIsBusy(false); }
   };
 
   const handleJoinCircle = async (circleId: string) => {
@@ -113,11 +98,11 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
       }
       await loadCircles();
       setSelectedCircleId(circleId);
-      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'member', joinedAt: Date.now() });
+      setJoinedIds((prev) => new Set([...prev, circleId]));
+      void controller.syncCircleMembership({ circleId: res.value.circleId, name: res.value.name, role: 'member', joinedAt: Date.now() })
+        .then((mRes) => { if (mRes.ok && mRes.value && onSpaceUpdated) onSpaceUpdated(mRes.value.manifest); });
       setStatusMsg(t('circles.joined', { name: res.value.name }));
-    } finally {
-      setIsBusy(false);
-    }
+    } finally { setIsBusy(false); }
   };
 
   const handleSendChat = async (e: React.FormEvent) => {
@@ -149,9 +134,13 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
   };
 
   const activeCircle = circles.find((c) => c.circleId === selectedCircleId);
+  const myAddr = controller.adapter.getCurrentAccount()?.address ?? '';
+  const manifestCircleIds = new Set((activeManifest?.circles ?? []).map((c) => c.circleId));
+  const isJoinedCircle = (c: CircleRecordV1) =>
+    joinedIds.has(c.circleId) || manifestCircleIds.has(c.circleId) || (Boolean(myAddr) && isSameAccountAddress(c.creator, myAddr));
   const trimmedChat = chatInput.trim();
   const payloadBytes = trimmedChat
-    ? getUtf8ByteLength({ v: 1, id: 'm_0000000000000_0', text: trimmedChat, ts: Date.now() })
+    ? getUtf8ByteLength({ k: 'stmt', s: myAddr.slice(0, 16), p: { v: 1, id: 'm_0000000000000_0', text: trimmedChat, ts: Date.now() } })
     : 0;
 
   return (
@@ -190,6 +179,13 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
             </button>
           </div>
 
+          {directoryStatus === 'loading' && <p role="status">{t('circles.directoryLoading')}</p>}
+          {directoryStatus === 'failed' && (
+            <div className="alert-warn">
+              <p role="alert">{t('circles.directoryFailed')}</p>
+              <button type="button" className="btn-link" onClick={() => void loadCircles()}>{t('circles.directoryRetry')}</button>
+            </div>
+          )}
           {showCreateForm && (
             <form onSubmit={(e) => void handleCreateCircle(e)} className="create-circle-box">
               <input value={newCircleName} onChange={(e) => setNewCircleName(e.target.value)} placeholder={t('circles.namePlaceholder')} required />
@@ -224,14 +220,11 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller }) => {
                 </div>
                 <button
                   type="button"
-                  className="btn-ghost-xs"
-                  disabled={isBusy}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void handleJoinCircle(c.circleId);
-                  }}
+                  className={isJoinedCircle(c) ? 'btn-ghost-xs active' : 'btn-ghost-xs'}
+                  disabled={isBusy || isJoinedCircle(c)}
+                  onClick={(e) => { e.stopPropagation(); void handleJoinCircle(c.circleId); }}
                 >
-                  {t('circles.joinBtn')}
+                  {isJoinedCircle(c) ? '✓' : t('circles.joinBtn')}
                 </button>
               </li>
             ))}

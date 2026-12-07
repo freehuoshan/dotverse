@@ -38,11 +38,13 @@ export interface DiscoveryQueryOptions {
 
 /** Immutable manifest URI cache + negative TTL cache (EC-11) so tab switches & tag filters skip dead gateways. */
 const manifestCache = new Map<string, SpaceManifestV1>();
+const manifestSeenVersion = new Map<string, number>();
 const failedManifestCache = new Map<string, number>();
 const FAILED_MANIFEST_TTL_MS = 120_000;
 
 export function clearDiscoveryManifestCaches(): void {
   manifestCache.clear();
+  manifestSeenVersion.clear();
   failedManifestCache.clear();
 }
 
@@ -62,22 +64,27 @@ function deduplicateLatestSpaces(
 
 async function fetchManifestCached(
   driver: ExternalContentStorageDriver,
-  uri: string
+  uri: string,
+  versionStamp = 0
 ): Promise<SpaceManifestV1 | null> {
-  const cached = manifestCache.get(uri);
+  const cacheKey = `${uri}#${versionStamp}`;
+  const cached = manifestCache.get(cacheKey);
   if (cached) return cached;
-  const failedAt = failedManifestCache.get(uri);
+  const failedAt = failedManifestCache.get(cacheKey);
   if (failedAt !== undefined && Date.now() - failedAt < FAILED_MANIFEST_TTL_MS) {
     return null;
   }
-  const res = await driver.getJson<unknown>(uri);
+  const prevVersion = manifestSeenVersion.get(uri);
+  const needsFresh = prevVersion !== undefined && versionStamp > prevVersion;
+  let res = await driver.getJson<unknown>(uri, undefined, needsFresh ? { fresh: true } : undefined);
+  if (!res.ok && needsFresh) res = await driver.getJson<unknown>(uri);
   if (!res.ok) {
-    failedManifestCache.set(uri, Date.now());
+    failedManifestCache.set(cacheKey, Date.now());
     return null;
   }
   const valid = validateSpaceManifestV1(res.value);
   if (!valid.ok) {
-    failedManifestCache.set(uri, Date.now());
+    failedManifestCache.set(cacheKey, Date.now());
     hubDiagnostics.record({
       level: 'warn',
       action: 'discover.skipInvalidManifest',
@@ -88,8 +95,9 @@ async function fetchManifestCached(
     });
     return null;
   }
-  failedManifestCache.delete(uri);
-  manifestCache.set(uri, valid.value);
+  failedManifestCache.delete(cacheKey);
+  manifestSeenVersion.set(uri, versionStamp);
+  manifestCache.set(cacheKey, valid.value);
   return valid.value;
 }
 
@@ -108,9 +116,15 @@ export async function matchAndDiscoverSpaces(
   );
 
   const maxCandidates = options.limit ?? 12;
-  const candidates = deduplicateLatestSpaces(recordsRes.value)
-    .filter((rec) => !requirePoP || rec.popVerified)
-    .slice(0, Math.max(maxCandidates * 2, 24));
+  const pool = deduplicateLatestSpaces(recordsRes.value).filter((rec) => !requirePoP || rec.popVerified);
+  if (queryLower) {
+    pool.sort((a, b) => {
+      const am = a.dotName.toLowerCase().includes(queryLower) ? 1 : 0;
+      const bm = b.dotName.toLowerCase().includes(queryLower) ? 1 : 0;
+      return bm - am || b.updatedAt - a.updatedAt;
+    });
+  }
+  const candidates = pool.slice(0, Math.max(maxCandidates * 2, 24));
 
   const cards: DiscoveredSpaceCard[] = [];
   const batchSize = 4;
@@ -131,7 +145,7 @@ export async function matchAndDiscoverSpaces(
         if (!dynCheck.value.isStaticWhitelisted && !isRemoteOriginSessionGranted(rec.manifestUri)) {
           return { rec, manifest: null as SpaceManifestV1 | null, deferredHost: dynCheck.value.hostname };
         }
-        return { rec, manifest: await fetchManifestCached(driver, rec.manifestUri), deferredHost: null as string | null };
+        return { rec, manifest: await fetchManifestCached(driver, rec.manifestUri, rec.updatedAt), deferredHost: null as string | null };
       })
     );
 

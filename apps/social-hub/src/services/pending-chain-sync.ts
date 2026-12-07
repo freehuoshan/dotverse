@@ -119,7 +119,8 @@ export async function recordPendingManifestChange(
 
 export async function markManifestSyncedOnChain(
   syncEngine: LocalFirstSyncEngine,
-  manifestUri: string
+  manifestUri: string,
+  options?: { readonly preservePreviousSyncedUri?: boolean; readonly activeDotName?: string }
 ): Promise<PendingChainSyncStateV1> {
   const prev = await loadPendingChainSync(syncEngine);
   const next: PendingChainSyncStateV1 = {
@@ -130,14 +131,18 @@ export async function markManifestSyncedOnChain(
     pendingTags: [],
   };
   await syncEngine.getLocalRepo().savePendingSyncState(next);
+  if (options?.preservePreviousSyncedUri) return next;
   const driver = syncEngine.getStorageDriver();
-  if (prev.lastSyncedManifestUri && prev.lastSyncedManifestUri !== manifestUri) {
+  const dotScope = options?.activeDotName?.trim().toLowerCase();
+  const sameSpaceUri = (uri: string) => !dotScope || uri.toLowerCase().includes(dotScope);
+  if (prev.lastSyncedManifestUri && prev.lastSyncedManifestUri !== manifestUri && sameSpaceUri(prev.lastSyncedManifestUri)) {
     void driver.deleteUri?.(prev.lastSyncedManifestUri).catch(() => null);
   }
   if (
     prev.pendingManifestUri &&
     prev.pendingManifestUri !== manifestUri &&
-    prev.pendingManifestUri !== prev.lastSyncedManifestUri
+    prev.pendingManifestUri !== prev.lastSyncedManifestUri &&
+    sameSpaceUri(prev.pendingManifestUri)
   ) {
     void driver.deleteUri?.(prev.pendingManifestUri).catch(() => null);
   }
@@ -195,7 +200,7 @@ export async function syncPendingManifestToChain(
   });
   if (!ptrRes.ok) return ptrRes;
 
-  const nextState = await markManifestSyncedOnChain(syncEngine, targetUri);
+  const nextState = await markManifestSyncedOnChain(syncEngine, targetUri, { activeDotName: activeManifest.dotName });
   return ok({
     manifest: activeManifest,
     manifestUri: targetUri,

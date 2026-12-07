@@ -1,76 +1,44 @@
 #!/usr/bin/env node
-/**
- * Polkadot Products Devnet Deployment Pipeline (`pad` CLI & Bulletin chunk budget verifier).
- * Computes real Polkadot Bulletin Chain Blake2b-256 CIDv1 via @parity/product-sdk/cloud-storage
- * and verifies official CREATE3 DotNS contract addresses on Paseo Asset Hub.
- */
+/** Offline release preflight for the single DotVerse Devnet application. */
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { merkleizeWithStableOrder, preflightProductConfig } from '@parity/polkadot-app-deploy';
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { calculateCid } from '@parity/product-sdk/cloud-storage';
-import { DOTNS_ADDRESSES, DOT_TLD, namehash } from '@parity/product-sdk/identity';
+const domain = 'dotversehub30.dot';
+const appDir = 'apps/social-hub';
+const relativeConfig = `${appDir}/polkadot-app-deploy.config.ts`;
+const relativeDist = `${appDir}/dist`;
+const root = resolve(import.meta.dirname, '..');
+const bulletinChunkLimit = 2 * 1024 * 1024;
 
-const BULLETIN_SINGLE_CHUNK_MAX_BYTES = 2 * 1024 * 1024; // 2 MiB
-
-function collectBundleBytes(dirPath) {
-  let totalBytes = 0;
-  const chunks = [];
-  for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
-    const full = join(dirPath, entry.name);
-    if (entry.isDirectory()) {
-      const sub = collectBundleBytes(full);
-      totalBytes += sub.totalBytes;
-      chunks.push(...sub.chunks);
-    } else if (entry.isFile() && !entry.name.endsWith('.map')) {
-      const buf = readFileSync(full);
-      totalBytes += statSync(full).size;
-      chunks.push(buf);
-    }
+async function main() {
+  const loaded = await preflightProductConfig({ path: resolve(root, relativeConfig) });
+  const config = loaded?.config;
+  const executable = config?.executables.find(({ kind }) => kind === 'app');
+  const worker = config?.executables.find(({ kind }) => kind === 'worker');
+  if (config?.domain !== domain || config.executables.length !== 2 || executable?.path !== './dist' || worker?.path !== './dist-worker') {
+    throw new Error(`Expected the ${domain} app and its Pocket worker in ${appDir}`);
   }
-  return { totalBytes, chunks };
+
+  const dist = resolve(root, relativeDist);
+  const html = await readFile(resolve(dist, 'index.html'), 'utf8');
+  const entry = html.match(/\bsrc="\/(assets\/index-[\w-]+\.js)"/)?.[1];
+  if (!entry) throw new Error('Built index.html does not reference a Vite JavaScript entry');
+  await readFile(resolve(dist, entry));
+
+  console.log(`${domain} v${executable.appVersion.join('.')} — ${entry}`);
+  for (const artifact of [executable, worker]) {
+    const { cid, carBytes, chunks } = await merkleizeWithStableOrder(resolve(root, appDir, artifact.path), undefined, { useKubo: false });
+    const largestChunk = Math.max(...chunks.map((chunk) => chunk.byteLength));
+    if (!chunks.length || largestChunk >= bulletinChunkLimit) {
+      throw new Error(`Expected non-empty ${artifact.kind} chunks under 2 MiB; largest was ${largestChunk} bytes`);
+    }
+    console.log(`Local ${artifact.kind}: ${cid} (${carBytes.byteLength} CAR bytes), ${chunks.length} chunks, largest ${largestChunk} bytes`);
+  }
+  console.log(`Release from the repo root: npx --no-install pad ./${relativeDist} ${domain} --env devnet --environment-file scripts/pad-devnet.environments.json --no-transfer-to-signedin-user --js-merkle`);
 }
 
-const rootDir = resolve(import.meta.dirname, '..');
-const templateDist = resolve(rootDir, 'apps/space-template/dist');
-const hubDist = resolve(rootDir, 'apps/social-hub/dist');
-
-const tplBundle = collectBundleBytes(templateDist);
-const hubBundle = collectBundleBytes(hubDist);
-
-const tplIndexCid = await calculateCid(
-  new Uint8Array(readFileSync(join(templateDist, 'index.html')))
-);
-const hubIndexCid = await calculateCid(
-  new Uint8Array(readFileSync(join(hubDist, 'index.html')))
-);
-
-console.log('=== Polkadot Products Devnet Bundle & DotNS Audit ===');
-console.log(
-  `1. Shared Space Template (apps/space-template/dist): ${(tplBundle.totalBytes / 1024).toFixed(2)} KiB | Entry CIDv1: ${tplIndexCid.toString()}`
-);
-console.log(
-  `2. Main Social Hub (apps/social-hub/dist):           ${(hubBundle.totalBytes / 1024).toFixed(2)} KiB | Entry CIDv1: ${hubIndexCid.toString()}`
-);
-console.log(`3. DotNS Registry (CREATE3 Asset Hub):               ${DOTNS_ADDRESSES.registry}`);
-console.log(`4. DotNS Resolver (CREATE3 Asset Hub):               ${DOTNS_ADDRESSES.resolver}`);
-console.log(`5. DotNS RegistrarController (CREATE3 Asset Hub):    ${DOTNS_ADDRESSES.registrarController}`);
-console.log(`6. DotNS PoP Rules (CREATE3 Asset Hub):              ${DOTNS_ADDRESSES.popRules}`);
-console.log(`7. Computed namehash("yourapp.dot"):                 ${namehash('yourapp.dot', DOT_TLD)}`);
-
-if (tplBundle.totalBytes >= BULLETIN_SINGLE_CHUNK_MAX_BYTES) {
-  console.error(
-    `ERROR: apps/space-template/dist exceeds Bulletin 2 MiB single-chunk threshold (${tplBundle.totalBytes} bytes)`
-  );
-  process.exit(1);
-}
-
-console.log(
-  '\n✓ Both bundles are strictly under the 2 MiB Bulletin Chain single-chunk ceiling.'
-);
-console.log('\nDeploy to Polkadot Products Devnet using pad CLI:');
-console.log(
-  '  npx pad ./apps/space-template/dist space-template.yourapp.dot --env devnet --publish'
-);
-console.log(
-  '  npx pad ./apps/social-hub/dist yourapp.dot --env devnet --publish'
-);
+main().catch((error) => {
+  console.error(`Devnet preflight failed: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});

@@ -1,9 +1,13 @@
 import { defineConfig } from '@playwright/test';
 
+const devicePort = process.env.DOTVERSE_DEVICE_CDP_PORT;
+if (devicePort && !/^\d{1,5}$/.test(devicePort)) throw new Error('Invalid DOTVERSE_DEVICE_CDP_PORT');
+const suffix = devicePort ? `-${devicePort}` : '';
+
 export default defineConfig({
   testDir: './e2e',
-  outputDir: '../../reports/host-e2e',
-  reporter: [['list'], ['json', { outputFile: '../../reports/host-e2e-results.json' }]],
+  outputDir: `../../reports/host-e2e${suffix}`,
+  reporter: [['list'], ['json', { outputFile: `../../reports/host-e2e-results${suffix}.json` }]],
   use: {
     viewport: { width: 1100, height: 900 },
     launchOptions: { executablePath: process.env.DOTVERSE_CHROMIUM_PATH },

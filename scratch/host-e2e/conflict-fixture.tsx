@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MockHostAdapter, createProductAdapter } from '@research/sdk-adapter';
+import { appErr } from '@research/shared-types';
 import { PendingSyncBar } from '../../apps/social-hub/src/components/PendingSyncBar.js';
 import { ManifestConflictModal } from '../../apps/social-hub/src/components/ManifestConflictModal.js';
+import { MySpaceHeroCard } from '../../apps/social-hub/src/components/MySpaceHeroCard.js';
 import { DiscoveryPlazaPanel } from '../../apps/social-hub/src/components/DiscoveryPlazaPanel.js';
 import { I18nProvider } from '../../apps/social-hub/src/i18n/index.js';
+import { App } from '../../apps/social-hub/src/App.js';
 import { SocialHubController, type ManifestConflictState } from '../../apps/social-hub/src/services/hub-controller.js';
 import '../../apps/social-hub/src/styles-tokens.css';
 import '../../apps/social-hub/src/styles.css';
@@ -84,9 +87,44 @@ function ConflictFixture({ controller, manifest, pending }: Seed) {
 }
 
 const root = createRoot(document.getElementById('root')!);
+async function renderSwitchFixture(offlineCircles: boolean) {
+  const adapter = new MockHostAdapter(offlineCircles);
+  await adapter.connectAccount();
+  const controller = new SocialHubController(adapter);
+  for (const subLabel of ['otherroom', 'activeroom']) {
+    const bound = await controller.bindSubnameAndActivateSpace({
+      subLabel, driverType: 'r2', profile: { displayName: subLabel, bio: '', theme: 'serif-light', interests: [] },
+    });
+    if (!bound.ok) throw new Error(bound.error.message);
+  }
+  const post = await controller.publishShortPostAndBroadcast({
+    bodyMarkdown: 'Pending workspace post', mediaItems: [], tags: [], visibility: 'public',
+  });
+  if (!post.ok) throw new Error(post.error.message);
+  if (offlineCircles) {
+    const read = adapter.chain.listCircles.bind(adapter.chain);
+    let failures = 3;
+    adapter.chain.listCircles = () => failures-- > 0
+      ? Promise.resolve(appErr('HOST_UNAVAILABLE', 'QA fixture: circle directory unavailable'))
+      : read();
+  }
+  root.render(<App controller={controller} initialLocale="zh-CN" />);
+}
+
 async function renderFixture() {
+  const query = new URLSearchParams(location.search);
+  if (query.has('switch-space')) return renderSwitchFixture(query.has('offline-circles'));
   const seed = await seedConflict();
-  if (!new URLSearchParams(location.search).has('discover')) {
+  if (query.has('pocket')) {
+    // Chain data is a fixture. Staging the face and navigation go through the real WASM host.
+    Object.defineProperty(seed.controller.adapter, 'mode', { value: 'host' });
+    root.render(<I18nProvider initialLocale="en"><MySpaceHeroCard controller={seed.controller} manifest={seed.manifest}
+      editingProfile={false} showUpgrade={false} onToggleEdit={() => undefined} onToggleUpgrade={() => undefined}
+      onNavigateTab={() => undefined} onOpenInHost={async () => undefined}
+      onOpenInApp={() => undefined} onCopyUrl={async () => undefined} /></I18nProvider>);
+    return;
+  }
+  if (!query.has('discover')) {
     root.render(<ConflictFixture {...seed} />);
     return;
   }

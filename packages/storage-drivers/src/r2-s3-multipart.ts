@@ -11,8 +11,11 @@ import {
   type BlobUploadProgressCallback,
 } from './r2-multipart-upload.js';
 import {
+  R2_S3_MAX_ATTEMPTS,
   buildR2S3ObjectUrl,
+  isRetriableR2Status,
   mapR2S3HttpError,
+  r2RetryDelayMs,
   r2S3NetworkError,
   signR2S3Request,
   type R2S3Credentials,
@@ -138,25 +141,39 @@ export async function uploadBlobMultipartToR2S3(
 
   if (!uploadId) {
     params.onProgress?.(2, '正在初始化 Cloudflare R2 分片上传通道...');
-    try {
-      const createUrl = `${effectiveObjectUrl}?uploads=`;
-      const headers = await signR2S3Request({
-        method: 'POST',
-        url: createUrl,
-        accessKeyId: params.creds.accessKeyId,
-        secretAccessKey: params.creds.secretAccessKey,
-        extraHeaders: { 'Content-Type': params.mimeType || 'application/octet-stream' },
-      });
-      const resp = await globalThis.fetch(createUrl, { method: 'POST', headers });
-      if (!resp.ok) return mapR2S3HttpError(resp.status);
-      const xml = await resp.text();
-      const match = /<UploadId>([^<]+)<\/UploadId>/.exec(xml);
-      if (!match?.[1]) return appErr('STORAGE_UPLOAD_FAILED', 'R2 S3 未返回有效的 UploadId');
-      uploadId = match[1];
-      await saveCheckpoint();
-    } catch (cause) {
-      return r2S3NetworkError(effectiveObjectUrl, cause);
+    const createUrl = `${effectiveObjectUrl}?uploads=`;
+    let initErr: Result<string, AppError> | null = null;
+    for (let attempt = 1; attempt <= R2_S3_MAX_ATTEMPTS; attempt += 1) {
+      const preCancel = await handleAbortIfCancelled();
+      if (preCancel) return preCancel;
+      try {
+        const headers = await signR2S3Request({
+          method: 'POST', url: createUrl,
+          accessKeyId: params.creds.accessKeyId, secretAccessKey: params.creds.secretAccessKey,
+          extraHeaders: { 'Content-Type': params.mimeType || 'application/octet-stream' },
+        });
+        const resp = await globalThis.fetch(createUrl, {
+          method: 'POST', headers, ...(params.signal ? { signal: params.signal } : {}),
+        });
+        if (resp.ok) {
+          const match = /<UploadId>([^<]+)<\/UploadId>/.exec(await resp.text());
+          if (!match?.[1]) return appErr('STORAGE_UPLOAD_FAILED', 'R2 S3 未返回有效的 UploadId');
+          uploadId = match[1];
+          await saveCheckpoint();
+          initErr = null;
+          break;
+        }
+        initErr = mapR2S3HttpError(resp.status);
+        if (!isRetriableR2Status(resp.status) || attempt >= R2_S3_MAX_ATTEMPTS) return initErr;
+      } catch (cause) {
+        const postCancel = await handleAbortIfCancelled();
+        if (postCancel) return postCancel;
+        initErr = r2S3NetworkError(effectiveObjectUrl, cause);
+        if (attempt >= R2_S3_MAX_ATTEMPTS) return initErr;
+      }
+      await new Promise((r) => setTimeout(r, r2RetryDelayMs(attempt)));
     }
+    if (!uploadId) return initErr ?? r2S3NetworkError(effectiveObjectUrl, new Error('R2 multipart init failed'));
   } else {
     params.onProgress?.(5, `检测到断点，已跳过 ${completedMap.size} 片继续上传...`);
   }
@@ -179,23 +196,19 @@ export async function uploadBlobMultipartToR2S3(
     let partEtag = '';
     let lastPartErr: Result<string, AppError> | null = null;
 
-    for (let attempt = 1; attempt <= 3; attempt += 1) {
+    for (let attempt = 1; attempt <= R2_S3_MAX_ATTEMPTS; attempt += 1) {
       const midCancel = await handleAbortIfCancelled();
       if (midCancel) return midCancel;
       try {
         const headers = await signR2S3Request({
-          method: 'PUT',
-          url: partUrl,
-          accessKeyId: params.creds.accessKeyId,
-          secretAccessKey: params.creds.secretAccessKey,
+          method: 'PUT', url: partUrl,
+          accessKeyId: params.creds.accessKeyId, secretAccessKey: params.creds.secretAccessKey,
           extraHeaders: { 'Content-Type': 'application/octet-stream' },
         });
         const payload = new Uint8Array(slice.byteLength);
         payload.set(slice);
         const resp = await globalThis.fetch(partUrl, {
-          method: 'PUT',
-          headers,
-          body: payload,
+          method: 'PUT', headers, body: payload,
           ...(params.signal ? { signal: params.signal } : {}),
         });
         if (resp.ok) {
@@ -208,20 +221,17 @@ export async function uploadBlobMultipartToR2S3(
               'R2 桶 CORS 缺少 ExposeHeaders: ["ETag"]，无法读取分片校验码，请复制向导中的最新 CORS 配置保存后重试'
             );
           }
-          partEtag = etag;
-          lastPartErr = null;
-          break;
+          partEtag = etag; lastPartErr = null; break;
         }
-        const retriable = resp.status === 502 || resp.status === 503 || resp.status === 504 || resp.status === 408;
         lastPartErr = appErr('STORAGE_UPLOAD_FAILED', `R2 第 ${partNumber}/${totalParts} 片上传失败 (HTTP ${resp.status})`);
-        if (!retriable || attempt >= 3) break;
+        if (!isRetriableR2Status(resp.status) || attempt >= R2_S3_MAX_ATTEMPTS) break;
       } catch (cause) {
         const postCancel = await handleAbortIfCancelled();
         if (postCancel) return postCancel;
         lastPartErr = appErr('STORAGE_UPLOAD_FAILED', `R2 第 ${partNumber}/${totalParts} 片上传网络中断`, cause);
-        if (attempt >= 3) break;
+        if (attempt >= R2_S3_MAX_ATTEMPTS) break;
       }
-      await new Promise((r) => setTimeout(r, attempt * 400));
+      await new Promise((r) => setTimeout(r, r2RetryDelayMs(attempt)));
     }
 
     if (!partEtag) {
@@ -245,25 +255,36 @@ export async function uploadBlobMultipartToR2S3(
     sortedParts.map((p) => `<Part><PartNumber>${p.partNumber}</PartNumber><ETag>${escapeXml(p.etag)}</ETag></Part>`).join('') +
     '</CompleteMultipartUpload>';
 
-  try {
-    const headers = await signR2S3Request({
-      method: 'POST',
-      url: completeUrl,
-      accessKeyId: params.creds.accessKeyId,
-      secretAccessKey: params.creds.secretAccessKey,
-      extraHeaders: { 'Content-Type': 'application/xml' },
-    });
-    const resp = await globalThis.fetch(completeUrl, { method: 'POST', headers, body: completeXml });
-    if (!resp.ok) {
-      await abortR2S3MultipartUpload({ creds: params.creds, objectKey: effectiveKey, uploadId });
-      if (cpStore && cpKey) await cpStore.remove(cpKey);
-      return appErr('STORAGE_UPLOAD_FAILED', `R2 合并分片失败 (HTTP ${resp.status})`);
+  let lastCompleteErr: Result<string, AppError> | null = null;
+  for (let attempt = 1; attempt <= R2_S3_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      const headers = await signR2S3Request({
+        method: 'POST', url: completeUrl,
+        accessKeyId: params.creds.accessKeyId, secretAccessKey: params.creds.secretAccessKey,
+        extraHeaders: { 'Content-Type': 'application/xml' },
+      });
+      const resp = await globalThis.fetch(completeUrl, { method: 'POST', headers, body: completeXml });
+      if (resp.ok) {
+        if (cpStore && cpKey) await cpStore.remove(cpKey);
+        params.onProgress?.(100, '大视频分片上传完成！');
+        return ok(effectivePublicUri);
+      }
+      lastCompleteErr = appErr('STORAGE_UPLOAD_FAILED', `R2 合并分片失败 (HTTP ${resp.status})`);
+      if (!isRetriableR2Status(resp.status) || attempt >= R2_S3_MAX_ATTEMPTS) {
+        if (!isRetriableR2Status(resp.status)) {
+          await abortR2S3MultipartUpload({ creds: params.creds, objectKey: effectiveKey, uploadId });
+          if (cpStore && cpKey) await cpStore.remove(cpKey);
+        } else {
+          await saveCheckpoint();
+        }
+        return lastCompleteErr;
+      }
+    } catch (cause) {
+      lastCompleteErr = appErr('STORAGE_UPLOAD_FAILED', 'R2 合并分片网络异常，可重试完成合并', cause);
+      if (attempt >= R2_S3_MAX_ATTEMPTS) { await saveCheckpoint(); return lastCompleteErr; }
     }
-    if (cpStore && cpKey) await cpStore.remove(cpKey);
-    params.onProgress?.(100, '大视频分片上传完成！');
-    return ok(effectivePublicUri);
-  } catch (cause) {
-    await saveCheckpoint();
-    return appErr('STORAGE_UPLOAD_FAILED', 'R2 合并分片网络异常，可重试完成合并', cause);
+    await new Promise((r) => setTimeout(r, r2RetryDelayMs(attempt)));
   }
+  await saveCheckpoint();
+  return lastCompleteErr ?? appErr('STORAGE_UPLOAD_FAILED', 'R2 合并分片失败');
 }

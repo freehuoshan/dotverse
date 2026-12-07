@@ -40,7 +40,7 @@ interface TopNavBarProps {
   readonly onTogglePoP: () => Promise<void>;
   readonly onRefreshPoP?: () => Promise<void>;
   readonly ownedSpaces?: readonly SpaceRecordV1[];
-  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<void>;
+  readonly onSwitchOwnedSpace?: (record: SpaceRecordV1) => Promise<boolean>;
 }
 
 export const TopNavBar: React.FC<TopNavBarProps> = ({

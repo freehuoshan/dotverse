@@ -76,10 +76,10 @@
 
 ## 4. 当前项目基线快照与三阶段目标路线（Current Status & Milestone Goals）
 
-* **当前已验证基线版本：`v2.1.4`（已原地发布至 `dotversehub30.dot` 并通过 macOS + Linux + Android 三端实机跨设备 R2 加密保险箱自动恢复联调）**（V2 Phase 2A–2D `T-01`~`T-10`、`v2.1.0` 跨设备 RFC-0007 真熵加密 BYOS 保险箱与多空间切换、`v2.1.1` `SpaceRegistry` 超 50 条自动翻页、`v2.1.2` Host 交易超时/补播/防清零 R2 表单与顶栏空间切换、`v2.1.3` Polkadot Desktop `0.1.5` 规范 `productId` 签名对齐、以及 `v2.1.4` 已有缓存设备自动快进拉取链上新清单+解密保险箱与冲突合并保保险箱全部上线；详见 `docs/v2-design/IMPLEMENTATION_LOG.md` 与 `docs/PROGRESS.md`）。
-  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeif6aitbkzfuwishlg5ejmitvngmzvbpnnzzek5abjeashfzl64f4u`（Bulletin `1838549`，P2P `185ms`，主域 Asset Hub `16322565`；主域与应用子域独立回读一致，`appVersion: [2,1,4]`，macOS 与 Linux Polkadot Desktop `0.1.5` 双端真机自动拉取 `/assets/index-CPTBtY50.js`，实测 macOS 同步 R2 保险箱后 Linux 零输入自动解密还原 `pub-83c64692...` 并通过真实 R2 写入探针，`qa:patrol` 0 异常/0 控制台错误全绿；见 `docs/PROGRESS.md` 发布回执）。
+* **当前已验证基线版本：`v2.1.7`（已原地发布至 `dotversehub30.dot` 并通过 Linux + macOS + Android 三端实机 11/11 全功能联调矩阵全绿）**（涵盖 V2 Phase 2A–2D、`v2.1.0`~`v2.1.4` 跨设备 BYOS 保险箱与规范 `productId` 签名对齐、以及 `v2.1.5`~`v2.1.7` R2 视频单传防 HTTP 411 + 8MiB 分片与 6 次退避重试、Statement Store 64 位 `expiry` + 全文去重 + 直发免阻塞实现 Linux↔macOS 3.6s 双向实时群聊、跨设备存储切换/迁移保险箱自动同步、多空间切换防误删原空间清单、跨设备删长文同步清理嵌入图片、编辑资料同步与发现页 50+ 搜索置顶；详见 `docs/v2-design/IMPLEMENTATION_LOG.md` 与 `docs/PROGRESS.md`）。
+  * **线上唯一部署：** `dotversehub30.dot` — Bulletin Root CID `bafybeiezmksxhlbdjhuij2zhk335tpk2q4g6cpvowoobttjfksk4xx6bxu`（Bulletin `1842025`，P2P `217ms`，主域 Asset Hub `16330188`，应用子域 `appVersion: [2,1,7]`；macOS 与 Linux Polkadot Desktop `0.1.5` 双端真机自动拉取 `/assets/index-D6545wba.js`，实机 11/11 跨设备联调全绿 + `qa:patrol` 0 异常/0 控制台错误全绿；见 `docs/PROGRESS.md` 发布回执）。
   * **链上轻索引合约：** Asset Hub `SpaceRegistry` `0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35`。
-  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-10` 与 `v2.1.4` 全部上线。本地门禁 **`96/96`**，`0.29.0` Rust-WASM Host E2E **`4/4`**，真实 `psnode 0.1.0` 二进制集成 **`4/4`**（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 按需补充）。
+  * **功能与质量盘点：** 25 项核心功能、V2 `T-01`~`T-10` 与 `v2.1.7` 全部上线。本地门禁 **`99/99`**，`0.29.0` Rust-WASM Host E2E **`4/4`**，三端实机联调矩阵 **`11/11`**，真实 `psnode 0.1.0` 二进制集成 **`4/4`**（自定义域 R2 真桶 `V-06`/`V-07` 与公网 HTTPS `ps-node` VPS 按需补充）。
 * **三阶段核心演进路线：**
   * **✅ Milestone 1（已完成，`v0.7.0`）— 数据与存储主权重对齐：**
     * 单域名收敛并彻底删除 `apps/space-template`；实现 R2 / Pinata IPFS / Arweave 真实 BYOS 上传与一键存储搬家、8KB 体验镜像封顶与媒体上链硬禁、`acct:<ss58>:*` 多账户隔离与链上自动恢复、草稿/编辑/删除/媒体 Markdown `<img>`/备份导入恢复、对齐 `product.manifest.json`。
@@ -95,6 +95,8 @@
 ---
 
 ## 5. 上下文交接协议（Context Handoff Protocol）
+
+涉及本地 PPN 或三端验收时，先按 [PPN 复跑手册](./docs/PPN_QA_RUNBOOK.md) 恢复现有环境，再查看 [三端测试记录](./docs/THREE_PLATFORM_QA.md)。
 
 在结束当前工作、移交下一位 Agent，或上下文接近上限时，当前执行者**必须**同步更新 **[docs/FEATURE_TRACKER.md](./docs/FEATURE_TRACKER.md)** 与 **[docs/PROGRESS.md](./docs/PROGRESS.md)**，明确记录：
 1. **功能状态矩阵（`docs/FEATURE_TRACKER.md`）：** 逐项更新涉及的 Feature ID（`F-01` ~ `F-25`）的「实现 / 测试 / 验收」状态并在底部「验收变更流水」追加一条实测记录；

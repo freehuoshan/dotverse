@@ -20,6 +20,7 @@ import {
   sha256,
   utf8ToBytes,
 } from './dotns-utils.js';
+import { isSameAccountAddress } from './host-individuality.js';
 import type { HostReviveClient, PreparedReviveCallSpec } from './host-revive-client.js';
 import type { AccountSession, CreateCircleParams } from './types.js';
 
@@ -118,7 +119,14 @@ export async function createCircleOnChain(
   if (!txRes.ok) return txRes;
 
   const listRes = await queryCirclesList(revive);
-  const latest = listRes.ok ? listRes.value[listRes.value.length - 1] : undefined;
+  const ownedMatches = listRes.ok
+    ? listRes.value.filter(
+        (c) => isSameAccountAddress(c.creator, session.address) && c.name === params.name
+      )
+    : [];
+  const latest =
+    ownedMatches[ownedMatches.length - 1] ??
+    (listRes.ok ? listRes.value[listRes.value.length - 1] : undefined);
   const resolvedCircle = latest ?? {
     circleId: txRes.value.txHash,
     creator: session.address,
@@ -129,12 +137,13 @@ export async function createCircleOnChain(
     memberCount: 1,
     createdAt: Date.now(),
   };
-  upsertCachedMember(resolvedCircle.circleId, {
+  const creatorMember: CircleMemberKeyRecordV1 = {
     address: session.address,
     x25519PublicKeyHex: session.x25519PublicKeyHex,
     displayName: session.displayName,
     joinedAt: Date.now(),
-  });
+  };
+  upsertCachedMember(resolvedCircle.circleId, creatorMember);
   return ok(resolvedCircle);
 }
 

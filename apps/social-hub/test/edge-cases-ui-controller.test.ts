@@ -1,6 +1,6 @@
 import React from 'react';
 import { renderToString } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockHostAdapter } from '@research/sdk-adapter';
 import { I18nProvider } from '../src/i18n/index.js';
 import { SocialHubController } from '../src/services/hub-controller.js';
@@ -8,7 +8,10 @@ import { hubDiagnostics } from '../src/services/diagnostics.js';
 import { StorageSovereigntyCard } from '../src/components/StorageSovereigntyCard.js';
 
 describe('Product-Grade Controller & UI Edge Cases (EC-07, EC-08, EC-09)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('EC-07: Discovery Plaza safely skips malformed/poisoned remote manifests without crashing and logs to FlightRecorder', async () => {
+    const manifestUri = 'https://pub-demo.r2.dev/invalid-manifest.json';
     const adapter = new MockHostAdapter(true);
     await adapter.connectAccount();
     const controller = new SocialHubController(adapter);
@@ -16,13 +19,13 @@ describe('Product-Grade Controller & UI Edge Cases (EC-07, EC-08, EC-09)', () =>
 
     // Inject a poisoned SpaceRecord whose manifest JSON is missing `profile.interests`
     await adapter.chain.putContentBlob(
-      'https://arweave.net/poisoned-manifest-999',
+      manifestUri,
       JSON.stringify({ schemaVersion: 1, dotName: 'broken.dot', broken: true })
     );
     await controller.bindingService.bindSubnameSpace({
       parentDomain: 'yourapp.dot',
       subLabel: 'poisoned',
-      manifestUri: 'https://arweave.net/poisoned-manifest-999',
+      manifestUri,
       interests: ['broken'],
     });
 
@@ -103,9 +106,11 @@ describe('Product-Grade Controller & UI Edge Cases (EC-07, EC-08, EC-09)', () =>
       r2SecretAccessKey: 'sk_super_secret_should_never_leak',
       updatedAt: Date.now(),
     };
-    await controller.configureByosStorage(nextByos);
+    const upload = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }));
+    expect(await controller.configureByosStorage(nextByos)).toMatchObject({ ok: true });
+    expect(upload).toHaveBeenCalledWith(expect.stringContaining(`${nextByos.uploadEndpoint}/`), expect.objectContaining({ method: 'PUT' }));
     const mRes = await controller.syncEngine.getLocalManifest();
-    expect(mRes.ok && mRes.value).toBeTruthy();
+    expect(mRes.ok && mRes.value?.storageConfig.publicGatewayPrefix).toBe(nextByos.publicGatewayPrefix);
 
     const cardEl = React.createElement(StorageSovereigntyCard, {
       controller,

@@ -428,6 +428,10 @@ interface ISpaceRegistry {
 
 ---
 
+## 6. Pocket 知识卡本机数据
+
+用户主动请求添加 `dotverse-space-card` 时，应用只将已通过 `androidLimits` 的 Pocket 卡面写入宿主本机 `dotverse:pocket:space-card:v1`。卡面含空间名、公开简介字段与公开条目计数，不含正文、私有/圈内条目、凭据或完整清单。Worker 读取并验证后绘制；数据不可用时显示默认卡面。DotNS `worker` 资源只发布静态预览与程序；添加须由用户在宿主确认。
+
 ## 7. 用户自有外部存储配置：`UserByosStorageSettingsV1`（本机账户隔离，绝不上链）
 
 ```typescript

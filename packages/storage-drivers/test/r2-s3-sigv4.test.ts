@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  R2_MULTIPART_THRESHOLD_BYTES,
   buildR2S3ObjectUrl,
   createIpfsDriver,
   createR2Driver,
+  putObjectToR2S3,
   signR2S3Request,
   uploadBlobMultipartToR2S3,
 } from '../src/index.js';
@@ -192,5 +194,72 @@ describe('Cloudflare R2 Zero-Worker Direct S3 (AWS SigV4) & Connection Probe', (
     const badRes = await badDriver.testConnection();
     expect(badRes.ok).toBe(false);
     if (!badRes.ok) expect(badRes.error.message).toContain('HTTP 401');
+  });
+
+  it('converts Blob/File to Uint8Array in putObjectToR2S3 (prevents Electron HTTP 411) and retries transient network errors on PUT/POST multipart', async () => {
+    expect(R2_MULTIPART_THRESHOLD_BYTES).toBe(8 * 1024 * 1024);
+
+    let putAttempts = 0;
+    let sawUint8Array = false;
+    vi.stubGlobal('fetch', vi.fn(async (_input: string | URL, init?: RequestInit) => {
+      putAttempts += 1;
+      if (init?.body instanceof Uint8Array) sawUint8Array = true;
+      if (putAttempts === 1) throw new TypeError('Failed to fetch');
+      return new Response(null, { status: 200 });
+    }));
+
+    const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'video/mp4' });
+    const putRes = await putObjectToR2S3({
+      creds: {
+        bucketS3Endpoint: 'https://acct123.r2.cloudflarestorage.com/dotverse-bucket',
+        accessKeyId: 'ak1',
+        secretAccessKey: 'sk1',
+      },
+      objectKey: 'media/clip.mp4',
+      body: blob,
+      contentType: 'video/mp4',
+      publicUri: 'https://pub-s3direct.r2.dev/media/clip.mp4',
+    });
+    expect(putRes.ok).toBe(true);
+    expect(sawUint8Array).toBe(true);
+    expect(putAttempts).toBe(2);
+
+    // Multipart init & complete retry transient network errors cleanly
+    let initCalls = 0;
+    let completeCalls = 0;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'POST' && url.includes('?uploads=')) {
+        initCalls += 1;
+        if (initCalls === 1) throw new TypeError('Failed to fetch');
+        return new Response('<InitiateMultipartUploadResult><UploadId>up_retry_1</UploadId></InitiateMultipartUploadResult>', { status: 200 });
+      }
+      if (method === 'PUT' && url.includes('partNumber=')) {
+        return new Response(null, { status: 200, headers: { etag: '"e1"' } });
+      }
+      if (method === 'POST' && url.includes('uploadId=up_retry_1')) {
+        completeCalls += 1;
+        if (completeCalls === 1) throw new TypeError('Failed to fetch');
+        return new Response('<CompleteMultipartUploadResult/>', { status: 200 });
+      }
+      return new Response('ok', { status: 200 });
+    }));
+
+    const mpRes = await uploadBlobMultipartToR2S3({
+      creds: {
+        bucketS3Endpoint: 'https://acct123.r2.cloudflarestorage.com/dotverse-bucket',
+        accessKeyId: 'ak1',
+        secretAccessKey: 'sk1',
+      },
+      objectKey: 'media/big.mp4',
+      mimeType: 'video/mp4',
+      bytes: new Uint8Array(2048).fill(9),
+      publicUri: 'https://pub-s3direct.r2.dev/media/big.mp4',
+      chunkSizeBytes: 2048,
+    });
+    expect(mpRes.ok).toBe(true);
+    expect(initCalls).toBe(2);
+    expect(completeCalls).toBe(2);
   });
 });

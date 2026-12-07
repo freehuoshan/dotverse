@@ -67,7 +67,7 @@ export class SocialHubController {
     this.bindingService = new DotnsBindingService(adapter);
     this.activeDriver = createDriverByType('r2', adapter);
     this.syncEngine = new LocalFirstSyncEngine(adapter, this.activeDriver);
-    installGlobalDiagnosticsHandle('2.1.4');
+    installGlobalDiagnosticsHandle('2.1.11');
     registerDiagnosticsContextProvider(() => ({
       adapterMode: this.adapter.mode,
       account: this.adapter.getCurrentAccount()?.address ?? null,
@@ -168,7 +168,7 @@ export class SocialHubController {
       parentDomain, subLabel: params.subLabel, manifestUri: snapRes.value.manifestUri, interests: params.profile.interests,
     });
     if (!bindRes.ok) { if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest(); return bindRes; }
-    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri, { activeDotName: snapRes.value.manifest.dotName });
     return ok({ record: bindRes.value, snapshot: snapRes.value });
   }
 
@@ -190,7 +190,7 @@ export class SocialHubController {
       displayName: params.profile.displayName, description: params.profile.bio, ...(params.onProgress ? { onProgress: params.onProgress } : {}),
     });
     if (!upgRes.ok) { if (!hadPrior) await this.syncEngine.getLocalRepo().clearManifest(); return upgRes; }
-    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+    await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri, { activeDotName: snapRes.value.manifest.dotName });
     return ok({ record: upgRes.value, snapshot: snapRes.value });
   }
 
@@ -265,7 +265,7 @@ export class SocialHubController {
         description: current.profile.bio, ...(onProgress ? { onProgress } : {}),
       });
       if (!upgRes.ok) { await this.syncEngine.hydrateLocalManifest(current); return upgRes; }
-      await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri);
+      await markManifestSyncedOnChain(this.syncEngine, snapRes.value.manifestUri, { activeDotName: snapRes.value.manifest.dotName });
       return upgRes;
     }, { newDotName });
   }

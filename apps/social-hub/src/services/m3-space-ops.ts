@@ -195,7 +195,7 @@ export async function setSpaceRedirectAndSyncChain(
     gossipTags: snapRes.value.manifest.profile.interests.slice(0, 4),
   });
   if (!ptrRes.ok) return ptrRes;
-  await markManifestSyncedOnChain(syncEngine, snapRes.value.manifestUri);
+  await markManifestSyncedOnChain(syncEngine, snapRes.value.manifestUri, { activeDotName: snapRes.value.manifest.dotName });
   return ok(snapRes.value);
 }
 
@@ -203,7 +203,16 @@ export async function recordCircleMembershipInManifest(
   syncEngine: LocalFirstSyncEngine,
   entry: CircleMembershipEntryV1
 ): Promise<Result<PublishSnapshotResult | null, AppError>> {
-  return syncCircleMembershipToManifest(syncEngine, entry);
+  const res = await syncCircleMembershipToManifest(syncEngine, entry);
+  if (res.ok && res.value) {
+    await recordPendingManifestChange(
+      syncEngine,
+      res.value.manifestUri,
+      res.value.manifest.profile.interests.slice(0, 4),
+      1
+    );
+  }
+  return res;
 }
 
 export interface CreateShortPostParams {

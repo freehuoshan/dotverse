@@ -80,6 +80,7 @@ export {
 export {
   buildDotVersePocketCardFace,
   syncPocketKnowledgeCard,
+  requestPocketKnowledgeCard,
   type PocketCardValidationReceipt,
 } from './host-pocket-card.js';
 export {

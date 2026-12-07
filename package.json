@@ -15,6 +15,7 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
     "verify:local": "npm run build && npm run typecheck && npm run test",
+    "build:pocket": "node scripts/qa-ppn-pocket-build.mjs apps/social-hub/dist-worker --integrated",
     "qa:patrol": "node scripts/desktop-qa-patrol.mjs"
   },
   "dependencies": {
