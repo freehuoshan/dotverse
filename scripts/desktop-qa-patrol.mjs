@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const CDP_PORT = Number(process.env.CDP_PORT || 9222);
-const TARGET_MATCH = process.env.QA_TARGET || 'dotversehub30';
+const TARGET_MATCH = process.env.QA_TARGET || 'dotverse01';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function cdpCall(ws, id, method, params = {}) {

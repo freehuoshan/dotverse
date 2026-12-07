@@ -22,7 +22,7 @@ interface CirclesPanelProps {
 type CircleChatItem = { msg: CircleChatStatementV1; signer: string; isSeed?: boolean };
 
 function createSeedMessages(): readonly CircleChatItem[] {
-  return [{ msg: { v: 1, id: 'seed_1', text: '', ts: Date.now() - 600_000 }, signer: 'linus.dotversehub30.dot', isSeed: true }];
+  return [{ msg: { v: 1, id: 'seed_1', text: '', ts: Date.now() - 600_000 }, signer: 'linus.dotverse01.dot', isSeed: true }];
 }
 
 export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller, activeManifest, onSpaceUpdated }) => {
@@ -37,7 +37,7 @@ export const CirclesPanel: React.FC<CirclesPanelProps> = ({ controller, activeMa
   const [chatInput, setChatInput] = useState('');
   const [readingNowStatus, setReadingNowStatus] = useState('Thinking, Fast and Slow');
   const [presenceList, setPresenceList] = useState<readonly { key: string; state: PresenceStateV1; signer: string }[]>([
-    { key: 'presence/linus', state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() }, signer: 'linus.dotversehub30.dot' },
+    { key: 'presence/linus', state: { v: 1, s: 'reading', r: 'The Sovereign Individual', ts: Date.now() }, signer: 'linus.dotverse01.dot' },
   ]);
   const [messages, setMessages] = useState<readonly CircleChatItem[]>(createSeedMessages);
   const [isBusy, setIsBusy] = useState(false);

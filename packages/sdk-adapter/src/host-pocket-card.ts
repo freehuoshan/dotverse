@@ -48,7 +48,7 @@ function textNode(
 export function buildDotVersePocketCardFace(
   manifest: SpaceManifestV1
 ): PocketCardValidationReceipt {
-  const dotName = toAsciiSafe(manifest.dotName, 'reader.dotversehub30.dot').slice(0, 42);
+  const dotName = toAsciiSafe(manifest.dotName, 'reader.dotverse01.dot').slice(0, 42);
   const displayName = toAsciiSafe(manifest.profile.displayName, dotName).slice(0, 36);
   const interests = manifest.profile.interests
     .map((t) => toAsciiSafe(t, '').slice(0, 20))

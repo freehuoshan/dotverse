@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { merkleizeWithStableOrder, preflightProductConfig } from '@parity/polkadot-app-deploy';
 
-const domain = 'dotversehub30.dot';
+const domain = 'dotverse01.dot';
 const appDir = 'apps/social-hub';
 const relativeConfig = `${appDir}/polkadot-app-deploy.config.ts`;
 const relativeDist = `${appDir}/dist`;

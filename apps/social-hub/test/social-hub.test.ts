@@ -24,7 +24,7 @@ describe('@research/social-hub', () => {
       productId: string;
       permissions: { ChainSubmit: boolean; ExternalRequest: string[] };
     };
-    expect(manifest.productId).toBe('dotversehub30.dot');
+    expect(manifest.productId).toBe('dotverse01.dot');
     expect(manifest.permissions.ChainSubmit).toBe(true);
     expect(manifest.permissions.ExternalRequest).toEqual([
       ...ALLOWED_EXTERNAL_GATEWAY_PATTERNS,
@@ -123,27 +123,27 @@ describe('@research/social-hub', () => {
     }
   });
 
-  it('routes subname and standalone .dot spaces under the single canonical domain dotversehub30.dot', () => {
-    expect(detectStandaloneSpaceTarget('https://dotversehub30.dev-dot.li/', 'dotversehub30.dot')).toBeNull();
+  it('routes subname and standalone .dot spaces under the single canonical domain dotverse01.dot', () => {
+    expect(detectStandaloneSpaceTarget('https://dotverse01.dev-dot.li/', 'dotverse01.dot')).toBeNull();
     expect(
       detectStandaloneSpaceTarget(
-        'https://dotversehub30.dev-dot.li/?space=linus.dotversehub30.dot',
-        'dotversehub30.dot'
+        'https://dotverse01.dev-dot.li/?space=linus.dotverse01.dot',
+        'dotverse01.dot'
       )
-    ).toBe('linus.dotversehub30.dot');
+    ).toBe('linus.dotverse01.dot');
     expect(
       detectStandaloneSpaceTarget(
-        'https://dotversehub30.dev-dot.li/#sara.dotversehub30.dot',
-        'dotversehub30.dot'
+        'https://dotverse01.dev-dot.li/#sara.dotverse01.dot',
+        'dotverse01.dot'
       )
-    ).toBe('sara.dotversehub30.dot');
+    ).toBe('sara.dotverse01.dot');
     expect(
       detectStandaloneSpaceTarget('https://dotversedesk51.app.dev-dot.li/', 'dotversedesk51.dot')
     ).toBe('dotversedesk51.dot');
 
-    const subUrls = buildSpaceUrls('linus.dotversehub30.dot');
-    expect(subUrls.hostDotUrl).toBe('https://dotversehub30.dot/?space=linus.dotversehub30.dot');
-    expect(subUrls.webGatewayUrl).toBe('https://dotversehub30.dev-dot.li/#linus.dotversehub30.dot');
+    const subUrls = buildSpaceUrls('linus.dotverse01.dot');
+    expect(subUrls.hostDotUrl).toBe('https://dotverse01.dot/?space=linus.dotverse01.dot');
+    expect(subUrls.webGatewayUrl).toBe('https://dotverse01.dev-dot.li/#linus.dotverse01.dot');
 
     const topUrls = buildSpaceUrls('dotversedesk51.dot');
     expect(topUrls.hostDotUrl).toBe('https://dotversedesk51.dot/');

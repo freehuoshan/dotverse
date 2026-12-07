@@ -51,10 +51,10 @@ export const DOTNS_ADDRESSES = {
   spaceRegistry: '0xd0c6b3478fa939def7607ac1f4a26d5896ba8f35',
 } as const;
 
-export const CANONICAL_HUB_DOMAIN = 'dotversehub30.dot';
+export const CANONICAL_HUB_DOMAIN = 'dotverse01.dot';
 /** Unified single-domain architecture: subname spaces render inside the canonical hub domain. */
 export const SHARED_SPACE_VIEWER_DOMAIN = CANONICAL_HUB_DOMAIN;
-export const SHARED_SPACE_VIEWER_GATEWAY_URL = 'https://dotversehub30.dev-dot.li';
+export const SHARED_SPACE_VIEWER_GATEWAY_URL = 'https://dotverse01.dev-dot.li';
 
 export function buildSpaceUrls(dotName: string): {
   readonly hostDotUrl: string;
@@ -115,7 +115,7 @@ export const POP_STATUS = {
 
 /**
  * Finalized Polkadot Bulletin Chain DAG-PB Root CID for the unified single-domain
- * DotVerse app (`dotversehub30.dot`, ADR-002 v2) and shared icon CID.
+ * DotVerse app (`dotverse01.dot`, ADR-002 v2) and shared icon CID.
  */
 export const SHARED_TEMPLATE_CID =
   'bafybeigb3c5udkol7jnh2hytjwm4rdf6mggn4lufprdgrpjbgxy4bcsvam';

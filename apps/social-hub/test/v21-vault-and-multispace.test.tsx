@@ -145,16 +145,16 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
 
   it('detects Host root domain mismatch and renders canonical banner + multi-space switcher', async () => {
     expect(
-      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'dotversehub30.dot', standaloneTarget: null })
-    ).toBe('polkadot://app.dotversehub30.dot/');
+      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'dotverse01.dot', standaloneTarget: null })
+    ).toBe('polkadot://app.dotverse01.dot/');
     expect(
-      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'app.dotversehub30.dot', standaloneTarget: null })
+      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'app.dotverse01.dot', standaloneTarget: null })
     ).toBeNull();
     expect(
-      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'dotversehub30.dot', standaloneTarget: 'jon123.dotversehub30.dot' })
+      detectCanonicalHostEntryRedirect({ adapterMode: 'host', hostDomain: 'dotverse01.dot', standaloneTarget: 'jon123.dotverse01.dot' })
     ).toBeNull();
     expect(
-      detectCanonicalHostEntryRedirect({ adapterMode: 'mock', hostDomain: 'dotversehub30.dot', standaloneTarget: null })
+      detectCanonicalHostEntryRedirect({ adapterMode: 'mock', hostDomain: 'dotverse01.dot', standaloneTarget: null })
     ).toBeNull();
 
     const bannerHtml = renderToStaticMarkup(
@@ -162,7 +162,7 @@ describe('v2.1.0: Cross-Device E2EE BYOS Vault, Multi-Space Switcher & Canonical
         <WorkspaceBanners
           hasSession={true}
           connectError={null}
-          canonicalHostUrl="polkadot://app.dotversehub30.dot/"
+          canonicalHostUrl="polkadot://app.dotverse01.dot/"
           restoredDotName={null}
           vaultRestoredDriver="r2"
           recentGossip={null}

@@ -24,9 +24,9 @@ import { markManifestSyncedOnChain, recordPendingManifestChange } from './pendin
 export const CANONICAL_HOST_APP_URL = `polkadot://app.${CANONICAL_HUB_DOMAIN}/`;
 
 /**
- * Inside Polkadot Host, root `dotversehub30.dot` and `app.dotversehub30.dot` are separate sandbox
+ * Inside Polkadot Host, root `dotverse01.dot` and `app.dotverse01.dot` are separate sandbox
  * origins. When opened on the root domain without a standalone `?space=` target, guide users to
- * `polkadot://app.dotversehub30.dot/` so caches and Host entropy never split across two origins.
+ * `polkadot://app.dotverse01.dot/` so caches and Host entropy never split across two origins.
  */
 export function detectCanonicalHostEntryRedirect(params: {
   readonly adapterMode: 'host' | 'mock';

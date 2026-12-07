@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { test as base, createDeviceTestHostFixture } from '../device-test.mjs';
 
 const test = base.extend(createDeviceTestHostFixture({
-  productId: 'dotversehub30.dot',
+  productId: 'dotverse01.dot',
   productUrl: 'http://127.0.0.1:5178/scratch/host-e2e/conflict-fixture.html?pocket',
 }));
 
@@ -15,6 +15,6 @@ test('previewing a knowledge card does not open Pocket until the user chooses to
   expect(await testHost.getNavigationLog()).toEqual([]);
   await add.click();
   await expect.poll(() => testHost.getNavigationLog()).toEqual([
-    'polkadotapp://pocket/add?product=dotversehub30.dot&card=dotverse-space-card',
+    'polkadotapp://pocket/add?product=dotverse01.dot&card=dotverse-space-card',
   ]);
 });
